@@ -18,7 +18,7 @@ func TestLoopInsideQueuedFunction(t *testing.T) {
 	// Both at once, as when a test asks for the menu just as it opens.
 	loop.mu.Lock()
 	first := len(loop.queue) == 0
-	loop.queue = append(loop.queue, func() {
+	loop.queue = append(loop.queue, queuedClosure{fn: func() {
 		for deadline := time.Now().Add(wait.Guard); time.Now().Before(deadline); {
 			select {
 			case <-done:
@@ -29,7 +29,7 @@ func TestLoopInsideQueuedFunction(t *testing.T) {
 			backend().Step()
 		}
 		waited <- false
-	}, func() { close(done) })
+	}}, queuedClosure{fn: func() { close(done) }})
 	loop.mu.Unlock()
 	if first {
 		backend().Signal()
