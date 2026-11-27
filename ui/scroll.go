@@ -15,6 +15,13 @@ type ScrollState struct {
 	// out: Y is MaxY at the end. The container sets them.
 	MaxX, MaxY float32
 
+	// Revealed is whether a reveal (ScrollIntoView) of the container wrote its offset, and RevealX and RevealY are the offset
+	// that the last such reveal wrote, which the container sets. X and Y differ from them once a write that no reveal made
+	// moved the offset, such as a scroll of the person or a ScrollTo. An animated reveal writes the offset over its frames and
+	// does not set them.
+	Revealed         bool
+	RevealX, RevealY float32
+
 	glide *scrollGlide
 }
 
@@ -258,6 +265,14 @@ func (s *state) scrollTo(x, y float64) {
 	}
 }
 
+// noteReveal records the offset that an instant reveal wrote, in the tracked ScrollState. Requirement the ui missed: the
+// ScrollState held X and Y without the write that set them, so an app could not tell a reveal from a scroll of the person.
+func (s *state) noteReveal() {
+	if t := s.track; t != nil {
+		t.Revealed, t.RevealX, t.RevealY = true, float32(s.scrollX), float32(s.scrollY)
+	}
+}
+
 // beginMove notes where the offset was before the frame first moves it,
 // other than an event does.
 func (s *state) beginMove(frame uint64) {
@@ -397,6 +412,7 @@ func reveal(e *node, o ScrollIntoViewOptions) {
 				} else {
 					st.scrollTo(sx, sy)
 				}
+				st.noteReveal()
 			}
 			x = float32(cx - p.scrollLeft())
 			y = float32(cy - st.scrollY)

@@ -503,3 +503,32 @@ func TestTabScrollsTheFocusIntoView(t *testing.T) {
 		t.Errorf("Tab to a button in a list below the window: it is at %v..%v", button.y, button.y+button.h)
 	}
 }
+
+// A reveal records the offset it wrote in its ScrollState, so the app can tell a later write that no reveal made, such as a
+// person's scroll, from the reveal: the offset differs from the record once that write moved it.
+func TestRevealRecordsTheOffsetItWrote(t *testing.T) {
+	var s ScrollState
+	show := 8
+	tt := coreNewTester(func(c *context) {
+		coreScroll(c).Fill().TrackScroll(&s).Children(func() {
+			for i := range 10 {
+				b := coreBox(c).Height(100).Shrink(0)
+				if i == show {
+					b.ScrollIntoView()
+				}
+			}
+		})
+	}, 200, 200)
+	tt.rt.runFrame()
+	if !s.Revealed || s.RevealY != s.Y || s.Y == 0 {
+		t.Fatalf("the reveal of row 8 moved to %v and recorded %v (revealed %v)", s.Y, s.RevealY, s.Revealed)
+	}
+	recorded := s.RevealY
+	// A write that no reveal made leaves the record as it is, and the offset then differs from it.
+	show = -1
+	s.Y = 0
+	tt.rt.runFrame()
+	if s.Y != 0 || s.RevealY != recorded || !s.Revealed {
+		t.Fatalf("a write of 0 gave %v and the record %v (revealed %v), want 0 and %v", s.Y, s.RevealY, s.Revealed, recorded)
+	}
+}
