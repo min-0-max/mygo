@@ -336,3 +336,21 @@ func TestElementTreeText(t *testing.T) {
 		t.Errorf("the row without a text holds the text %q", empty.Text)
 	}
 }
+
+// TestElementTreeMarksADisabledElement checks that an element made with Disabled(true) reads as disabled in the element tree, and an
+// element that takes actions does not (docs/spec/exposure.md#window-snapshot).
+func TestElementTreeMarksADisabledElement(t *testing.T) {
+	tt := NewTester(func(c *Context) {
+		Column(c).Fill().Children(func() {
+			Button(c, "enabled")
+			Button(c, "disabled").Disabled(true)
+		})
+	}, 300, 200)
+	tree := tt.ElementTree()
+	if got := findElement(t, tree, "disabled"); !got.Disabled {
+		t.Fatalf("the disabled button reads as %+v, want Disabled", got)
+	}
+	if got := findElement(t, tree, "enabled"); got.Disabled {
+		t.Fatalf("the enabled button reads as %+v, want not Disabled", got)
+	}
+}

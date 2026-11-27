@@ -36,6 +36,10 @@ type ElementNode struct {
 	// its Bounds, assistive technology does not see it, and ActElement
 	// refuses it.
 	Inert bool
+	// Disabled is set on an element that takes no action because it is disabled (Element.Disabled). Assistive technology reads
+	// it as unavailable (platform AccessDisabled), so a check of the element tree reads the state without the window's
+	// accessibility tree.
+	Disabled bool
 	// Children are the elements inside it, in order.
 	Children []ElementNode
 }
@@ -201,6 +205,7 @@ func (rt *engine) elementTree() []ElementNode {
 				Bounds:   Rect{X: float32(n.Bounds.X), Y: float32(n.Bounds.Y), W: float32(n.Bounds.W), H: float32(n.Bounds.H)},
 				Actions:  Actions(n.Actions),
 				Inert:    seen != nil && !seen[n.ID],
+				Disabled: n.States&platform.AccessDisabled != 0,
 				Children: build(children[i]),
 			}
 		}
