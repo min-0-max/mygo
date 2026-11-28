@@ -40,6 +40,12 @@ type ElementNode struct {
 	// it as unavailable (platform AccessDisabled), so a check of the element tree reads the state without the window's
 	// accessibility tree.
 	Disabled bool
+	// FontSize and FontWeight are the font size in DIPs and the weight that the text of the element is laid out at, its own style or
+	// the style it inherits. They hold for every element, including one without text.
+	FontSize   float32
+	FontWeight int
+	// Radius is the corner radius of the element as Radius stores it, one value for each corner.
+	Radius [4]float32
 	// Children are the elements inside it, in order.
 	Children []ElementNode
 }
@@ -178,6 +184,7 @@ func (rt *engine) elementTree() []ElementNode {
 	}
 	keys := rt.elementKeys()
 	texts := rt.elementTexts()
+	styles := rt.elementStyles()
 	// Nodes come in tree order, a parent before its children.
 	children := make([][]int, len(tree.Nodes))
 	var top []int
@@ -197,21 +204,46 @@ func (rt *engine) elementTree() []ElementNode {
 		for j, i := range at {
 			n := tree.Nodes[i]
 			out[j] = ElementNode{
-				ID:       n.ID,
-				Key:      keys[n.ID],
-				Role:     Role(n.Role) + RoleGroup,
-				Label:    n.Label,
-				Text:     texts[n.ID],
-				Bounds:   Rect{X: float32(n.Bounds.X), Y: float32(n.Bounds.Y), W: float32(n.Bounds.W), H: float32(n.Bounds.H)},
-				Actions:  Actions(n.Actions),
-				Inert:    seen != nil && !seen[n.ID],
-				Disabled: n.States&platform.AccessDisabled != 0,
-				Children: build(children[i]),
+				ID:         n.ID,
+				Key:        keys[n.ID],
+				Role:       Role(n.Role) + RoleGroup,
+				Label:      n.Label,
+				Text:       texts[n.ID],
+				Bounds:     Rect{X: float32(n.Bounds.X), Y: float32(n.Bounds.Y), W: float32(n.Bounds.W), H: float32(n.Bounds.H)},
+				Actions:    Actions(n.Actions),
+				Inert:      seen != nil && !seen[n.ID],
+				Disabled:   n.States&platform.AccessDisabled != 0,
+				FontSize:   styles[n.ID].size,
+				FontWeight: styles[n.ID].weight,
+				Radius:     styles[n.ID].radius,
+				Children:   build(children[i]),
 			}
 		}
 		return out
 	}
 	return build(top)
+}
+
+// elementStyle is the font size, font weight and corner radius of an element of the last frame.
+type elementStyle struct {
+	size   float32
+	weight int
+	radius [4]float32
+}
+
+// elementStyles returns the font size, font weight and corner radius of every element of the last frame, by element ID.
+func (rt *engine) elementStyles() map[uint64]elementStyle {
+	styles := map[uint64]elementStyle{}
+	var walk func(e *node)
+	walk = func(e *node) {
+		for ; e != nil; e = e.next {
+			ts := e.resolvedText()
+			styles[e.id] = elementStyle{size: ts.size, weight: ts.weight, radius: e.radius}
+			walk(e.first)
+		}
+	}
+	walk(rt.c.root)
+	return styles
 }
 
 // elementTexts returns the text contents of the elements of the last
