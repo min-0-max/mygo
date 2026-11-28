@@ -354,3 +354,51 @@ func TestElementTreeMarksADisabledElement(t *testing.T) {
 		t.Fatalf("the enabled button reads as %+v, want not Disabled", got)
 	}
 }
+
+// TestElementTreeReportsTheFontAndRadiusOfAnElement checks that an element reports the font size and weight its text is laid out at
+// and the corner radius it paints, as the Radius method gives them, and that an element without a style reports the theme's values
+// (docs/spec/exposure.md#window-snapshot).
+func TestElementTreeReportsTheFontAndRadiusOfAnElement(t *testing.T) {
+	tt := NewTester(func(c *Context) {
+		Column(c).Fill().Children(func() {
+			Text(c, "plain")
+			Text(c, "styled").FontSize(12.5).FontWeight(650)
+			Button(c, "rounded").Radius(6)
+		})
+	}, 300, 200)
+	tree := tt.ElementTree()
+	styled := findElementByText(t, tree, "styled")
+	if styled.FontSize != 12.5 || styled.FontWeight != 650 {
+		t.Fatalf("the styled text reads FontSize %v and FontWeight %v, want 12.5 and 650", styled.FontSize, styled.FontWeight)
+	}
+	plain := findElementByText(t, tree, "plain")
+	if plain.FontSize == 12.5 || plain.FontWeight == 650 {
+		t.Fatalf("the plain text reads FontSize %v and FontWeight %v, want the theme's values", plain.FontSize, plain.FontWeight)
+	}
+	rounded := findElement(t, tree, "rounded")
+	if rounded.Radius != [4]float32{6, 6, 6, 6} {
+		t.Fatalf("the rounded button reads Radius %v, want 6 at each corner", rounded.Radius)
+	}
+}
+
+// findElementByText returns the first element of the tree whose Text is text.
+func findElementByText(t *testing.T, tree []ElementNode, text string) ElementNode {
+	t.Helper()
+	var walk func(nodes []ElementNode) (ElementNode, bool)
+	walk = func(nodes []ElementNode) (ElementNode, bool) {
+		for _, n := range nodes {
+			if n.Text == text {
+				return n, true
+			}
+			if got, ok := walk(n.Children); ok {
+				return got, true
+			}
+		}
+		return ElementNode{}, false
+	}
+	n, ok := walk(tree)
+	if !ok {
+		t.Fatalf("no element with the text %q in %+v", text, tree)
+	}
+	return n
+}
