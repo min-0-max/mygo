@@ -400,6 +400,8 @@ type node struct {
 	// assistive technology reads, while they still show and take input
 	// (AccessHidden).
 	accessHidden bool
+	// showChildren is set by ShowChildren: the elements inside a leaf element are elements of the tree below it.
+	showChildren bool
 	// accessDisabled tells assistive technology that it and the elements
 	// inside it are unavailable, while they keep the focus, the pointer
 	// and their look (AccessDisabled).

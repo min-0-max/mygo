@@ -448,6 +448,14 @@ func (e *node) ActiveDescendant(d *node) *node {
 	return e
 }
 
+// ShowChildren makes the elements inside a leaf element, such as a button,
+// elements of the tree below it. The element keeps the label of a leaf:
+// its inner text.
+func (e *node) ShowChildren() *node {
+	e.showChildren = true
+	return e
+}
+
 // RoleDescription tells assistive technology what to call the element's
 // role, in place of its own, as ARIA's aria-roledescription: "carousel"
 // for a group of slides, and "slide" for each. Screen readers read it
@@ -781,7 +789,7 @@ func (rt *engine) accessElement(t *platform.AccessTree, e *node, parent int, scr
 			rt.accessInline(t, e, parent)
 			return
 		}
-		if leafRole(role) && e.webView == nil {
+		if leafRole(role) && !e.showChildren && e.webView == nil {
 			return
 		}
 	}

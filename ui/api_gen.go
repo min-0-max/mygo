@@ -7574,6 +7574,19 @@ func (_handle Element) Shortcut(mods Modifiers, key Key) bool {
 	return _node.Shortcut(mods, key)
 }
 
+// ShowChildren makes the elements inside a leaf element, such as a button,
+// elements of the tree below it. The element keeps the label of a leaf:
+// its inner text.
+func (_handle Element) ShowChildren() Element {
+	_node := _handle.node()
+	if _node == nil {
+		return Element{}
+	}
+	_ctx := _node.c
+	_ = _ctx
+	return wrapElement(_node.ShowChildren())
+}
+
 // Shrink sets how much the element gives up when its siblings do not fit
 // (1 by default, 0 never).
 func (_handle Element) Shrink(f float32) Element {
