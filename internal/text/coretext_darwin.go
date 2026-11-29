@@ -697,7 +697,7 @@ func (e *coreText) ctFont(style Style) uintptr {
 	}
 	if font == 0 {
 		font = e.systemFont(key.Size, key.Weight, key.Italic, false)
-	} else if ct.cascadeList != 0 {
+	} else if ct.cascadeList != 0 && !systemCascade(families[chosen]) {
 		// The families after it come before the system's for what it
 		// lacks.
 		var descs []uintptr
@@ -728,6 +728,19 @@ func (e *coreText) ctFont(style Style) uintptr {
 	}
 	e.primary[key] = font
 	return font
+}
+
+// systemCascade reports whether a family is the system font of WebKit,
+// whose cascade covers every character, so the families after it in the
+// list draw none: system-ui, its aliases and ui-monospace. The generic
+// families sans-serif and monospace are named fonts in WebKit, so the
+// families after them still come first for what they lack.
+func systemCascade(family string) bool {
+	switch strings.ToLower(family) {
+	case "system-ui", "ui-sans-serif", "-apple-system", "blinkmacsystemfont", "ui-monospace":
+		return true
+	}
+	return false
 }
 
 // obliqueSkew slants synthetic italics by 14°, as WebKit does.

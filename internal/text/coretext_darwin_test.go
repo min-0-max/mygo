@@ -556,3 +556,27 @@ func report(t *testing.T, text []rune, style Style, width float32, got, want []s
 	}
 	t.Fatalf("in %+v at %v, %d lines, Core Text's %d", style, width, len(got), len(want))
 }
+
+// TestCoreTextSystemFontCascade checks that a system font of the list
+// covers every character through the cascade of the system, as in WebKit,
+// where the families after system-ui or ui-monospace draw no character,
+// and that the families after a named font still come before the system's.
+func TestCoreTextSystemFontCascade(t *testing.T) {
+	s := newSystem()
+	ids := func(family string) []uint32 {
+		l := s.Layout(Params{Text: "설정", Style: Style{Family: family, Size: 32}})
+		var out []uint32
+		for _, g := range l.Lines[0].Glyphs {
+			out = append(out, g.ID)
+		}
+		return out
+	}
+	for _, system := range []string{"system-ui", "ui-monospace", "-apple-system", "ui-sans-serif"} {
+		if got, want := ids(system+", AppleMyungjo"), ids(system); !slices.Equal(got, want) {
+			t.Errorf("%s, AppleMyungjo: glyphs %v, want the glyphs of the system cascade %v", system, got, want)
+		}
+	}
+	if got, want := ids("Helvetica, AppleMyungjo"), ids("AppleMyungjo"); !slices.Equal(got, want) {
+		t.Errorf("Helvetica, AppleMyungjo: glyphs %v, want the glyphs of AppleMyungjo %v", got, want)
+	}
+}
