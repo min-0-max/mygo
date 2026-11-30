@@ -188,6 +188,20 @@ func (a *Application) WhenReady(fn func()) {
 	postMain(fn)
 }
 
+// WhenReadyFor calls fn as WhenReady does for the caller of the function
+// that calls it: while the steps are recorded (RecordSteps), the step of a
+// scheduled fn is named after that caller, as RunOnMainFor names it.
+func (a *Application) WhenReadyFor(fn func()) {
+	a.mu.Lock()
+	if !a.ready {
+		a.whenReady = append(a.whenReady, fn)
+		a.mu.Unlock()
+		return
+	}
+	a.mu.Unlock()
+	loop.postAs(closureSenderOfCaller(), fn)
+}
+
 // IsReady reports whether the application has finished launching.
 func (a *Application) IsReady() bool {
 	a.mu.Lock()
