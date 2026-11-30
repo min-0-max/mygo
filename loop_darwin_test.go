@@ -31,6 +31,26 @@ func TestAPostedFunctionIsRecordedWithItsSender(t *testing.T) {
 	}
 }
 
+// TestAFunctionThatARelayPostsIsRecordedWithTheCallerOfTheRelay checks that
+// RunOnMainFor passes over one function outside the framework, the relay:
+// the only such function of the stack of this test is testing.tRunner, so
+// the closure is named after the outermost function of the framework, this
+// test.
+func TestAFunctionThatARelayPostsIsRecordedWithTheCallerOfTheRelay(t *testing.T) {
+	var closures []StepRecord
+	_, stop := RecordSteps(func(step StepRecord) {
+		if step.Kind == StepClosure {
+			closures = append(closures, step)
+		}
+	}, func(uint64) {})
+	RunOnMainFor(func() {})
+	stop()
+	want := "github.com/egoist/mygo.TestAFunctionThatARelayPostsIsRecordedWithTheCallerOfTheRelay"
+	if len(closures) == 0 || closures[len(closures)-1].Callback != want {
+		t.Fatalf("the closure steps are %+v, want the sender %s", closures, want)
+	}
+}
+
 // TestFlushReportsTheStepsThatReturnedBeforeIt checks that a flush of the
 // recording reports every step that returned before the flush, so a reader
 // that flushes before a span finds no step of the time before it in the span.

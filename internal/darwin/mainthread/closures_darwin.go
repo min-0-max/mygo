@@ -24,21 +24,40 @@ var closureRecords struct {
 
 // ClosureSender names the function that posts a closure to a queue of the
 // main thread now: the first function of the stack of its caller outside the
-// framework, or the outermost function that the stack holds when every
-// function is inside it. It returns "" while the steps are not recorded, so
-// a post reads one word.
-func ClosureSender() string {
+// framework and the runtime, or, when every function is inside them, the
+// outermost function of the framework, which is the function of a goroutine
+// that the framework started. It returns "" while the steps are not
+// recorded, so a post reads one word.
+func ClosureSender() string { return closureSender(0) }
+
+// ClosureSenderOfCaller names the function that posts a closure as
+// ClosureSender does, for a relay outside the framework that posts each
+// closure of its caller (RunOnMainFor): it returns "" while the steps are
+// not recorded.
+func ClosureSenderOfCaller() string { return closureSender(1) }
+
+// closureSender names the sender as ClosureSender does after it passed over
+// relays functions outside the framework.
+func closureSender(relays int) string {
 	if atomic.LoadUintptr(&link.stepsOn) == 0 {
 		return ""
 	}
 	var pcs [32]uintptr
-	frames := runtime.CallersFrames(pcs[:runtime.Callers(2, pcs[:])])
-	sender := ""
+	frames := runtime.CallersFrames(pcs[:runtime.Callers(3, pcs[:])])
+	outermost := ""
 	for {
 		frame, more := frames.Next()
-		sender = frame.Function
-		if !inFramework(sender) || !more {
-			return sender
+		switch name := frame.Function; {
+		case inFramework(name):
+			outermost = name
+		case strings.HasPrefix(name, "runtime."):
+		case relays > 0:
+			relays--
+		default:
+			return name
+		}
+		if !more {
+			return outermost
 		}
 	}
 }

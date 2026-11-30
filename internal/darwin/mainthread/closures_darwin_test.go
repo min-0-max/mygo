@@ -12,6 +12,13 @@ import (
 // through a function of the framework.
 func postingFunction() string { return mainthread.SenderThroughFramework() }
 
+// relayingFunction is a function outside the framework that posts each
+// closure of its caller, as an adapter of an interface does.
+func relayingFunction() string { return mainthread.SenderOfCallerThroughFramework() }
+
+// callerOfRelay is the function that posts a closure through the relay.
+func callerOfRelay() string { return relayingFunction() }
+
 // drainedSteps returns the steps that a drain reports, in its order.
 func drainedSteps() []mainthread.Step {
 	var steps []mainthread.Step
@@ -51,5 +58,24 @@ func TestAClosureIsNotRecordedWhileTheStepsAreNot(t *testing.T) {
 	mainthread.RunClosure("", func() { ran = true })
 	if steps := drainedSteps(); !ran || len(steps) != 0 {
 		t.Fatalf("ran %v, steps %+v", ran, steps)
+	}
+}
+
+func TestAClosureThatARelayPostsIsRecordedWithTheCallerOfTheRelay(t *testing.T) {
+	defer mainthread.UseFrameworkPrefix("github.com/egoist/mygo/internal/darwin/mainthread")()
+	mainthread.RecordSteps(true)
+	defer mainthread.RecordSteps(false)
+	if sender, want := callerOfRelay(), "github.com/egoist/mygo/internal/darwin/mainthread_test.callerOfRelay"; sender != want {
+		t.Fatalf("the sender is %q, want %q", sender, want)
+	}
+}
+
+func TestAClosureThatAGoroutineOfTheFrameworkPostsIsRecordedWithItsFunction(t *testing.T) {
+	defer mainthread.UseFrameworkPrefix("github.com/egoist/mygo/internal/darwin/mainthread")()
+	mainthread.RecordSteps(true)
+	defer mainthread.RecordSteps(false)
+	want := "github.com/egoist/mygo/internal/darwin/mainthread.SenderFromFrameworkGoroutine.func1"
+	if sender := mainthread.SenderFromFrameworkGoroutine(); sender != want {
+		t.Fatalf("the sender is %q, want %q", sender, want)
 	}
 }
