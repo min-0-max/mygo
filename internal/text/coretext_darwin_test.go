@@ -580,3 +580,17 @@ func TestCoreTextSystemFontCascade(t *testing.T) {
 		t.Errorf("Helvetica, AppleMyungjo: glyphs %v, want the glyphs of AppleMyungjo %v", got, want)
 	}
 }
+
+// The system font is variable, and WebKit sets its weight axis to the CSS
+// weight, so a weight between two named weights draws between their widths.
+// NSFont alone gives the nearest named weight.
+func TestCoreTextSystemWeightBetweenNamedWeights(t *testing.T) {
+	s := newSystem()
+	width := func(weight int) float32 {
+		return s.Layout(Params{Text: "Host call probe", Style: Style{Size: 12.5, Weight: weight}}).Width
+	}
+	w500, w550, w600 := width(500), width(550), width(600)
+	if !(w500 < w550 && w550 < w600) {
+		t.Fatalf("the system font is %v wide at 500, %v at 550 and %v at 600, want 550 between the others", w500, w550, w600)
+	}
+}

@@ -149,13 +149,16 @@ var ct struct {
 
 	// Optional: tracking (macOS 10.12) and OpenType features by tag
 	// (macOS 10.13).
-	trackingName    uintptr
-	kernName        uintptr
-	cascadeList     uintptr
-	languageName    uintptr // kCTLanguageAttributeName, macOS 10.8
-	featureSettings uintptr
-	featureTag      uintptr
-	featureValue    uintptr
+	trackingName uintptr
+	kernName     uintptr
+	cascadeList  uintptr
+	// variationAttribute is kCTFontVariationAttribute, by which the weight
+	// axis of a variable font takes a CSS weight.
+	variationAttribute uintptr
+	languageName       uintptr // kCTLanguageAttributeName, macOS 10.8
+	featureSettings    uintptr
+	featureTag         uintptr
+	featureValue       uintptr
 
 	// Core Graphics
 	colorSpaceWithName      func(name uintptr) uintptr
@@ -289,6 +292,7 @@ func loadCoreText() error {
 	ct.trackingName = optional(text, "kCTTrackingAttributeName")
 	ct.kernName = optional(text, "kCTKernAttributeName")
 	ct.cascadeList = optional(text, "kCTFontCascadeListAttribute")
+	ct.variationAttribute = optional(text, "kCTFontVariationAttribute")
 	ct.languageName = optional(text, "kCTLanguageAttributeName")
 	ct.featureSettings = optional(text, "kCTFontFeatureSettingsAttribute")
 	ct.featureTag = optional(text, "kCTFontOpenTypeFeatureTag")
@@ -575,6 +579,28 @@ func nsWeight(w int) float64 {
 	return steps[i] + (steps[i+1]-steps[i])*(f-float64(i))
 }
 
+// withWeightAxis returns a copy of font, owned, whose weight axis is the
+// CSS weight, or 0 when Core Text has no variation attribute. A font
+// without a weight axis keeps its weight.
+func withWeightAxis(font uintptr, weight int) uintptr {
+	if ct.variationAttribute == 0 {
+		return 0
+	}
+	tag := int32(0x77676874) // 'wght'
+	key := ct.numberCreate(0, cfNumberSInt32Type, unsafe.Pointer(&tag))
+	value := cfFloat(float64(max(1, min(weight, 1000))))
+	variation := cfDictionary([]uintptr{key}, []uintptr{value})
+	attrs := cfDictionary([]uintptr{ct.variationAttribute}, []uintptr{variation})
+	desc := ct.descriptorWithAttrs(attrs)
+	f := ct.fontWithAttrs(font, 0, 0, desc)
+	for _, ref := range []uintptr{desc, attrs, variation, value, key} {
+		if ref != 0 {
+			ct.release(ref)
+		}
+	}
+	return f
+}
+
 // systemFont returns the system font, or its monospaced kind, owned.
 func (e *coreText) systemFont(size float32, weight int, italic, mono bool) uintptr {
 	// An autorelease pool belongs to a thread, which the goroutine must
@@ -598,6 +624,15 @@ func (e *coreText) systemFont(size float32, weight int, italic, mono bool) uintp
 			font = e.named("Menlo", size, weight, false)
 		} else {
 			font = ct.uiFontForLanguage(ctFontUIFontSystem, float64(size), 0)
+		}
+	}
+	// NSFont gives the nearest named weight; WebKit sets the weight axis of
+	// the variable system font to the CSS weight, so a weight between two
+	// named weights draws between them.
+	if font != 0 {
+		if f := withWeightAxis(font, weight); f != 0 {
+			ct.release(font)
+			font = f
 		}
 	}
 	if font != 0 && italic {
