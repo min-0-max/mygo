@@ -356,6 +356,7 @@ var elementChains = map[string]bool{
 	"SetChanged":           true,
 	"SetTextSelection":     true,
 	"Shadow":               true,
+	"ShowChildren":         true,
 	"Shrink":               true,
 	"SingleLine":           true,
 	"Size":                 true,
