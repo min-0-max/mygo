@@ -3,6 +3,7 @@
 package mygo
 
 import (
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -83,6 +84,34 @@ func TestAFunctionThatARelayPostsIsRecordedWithTheCallerOfTheRelay(t *testing.T)
 	want := "github.com/egoist/mygo.TestAFunctionThatARelayPostsIsRecordedWithTheCallerOfTheRelay"
 	if len(closures) == 0 || closures[len(closures)-1].Callback != want {
 		t.Fatalf("the closure steps are %+v, want the sender %s", closures, want)
+	}
+}
+
+// TestAFunctionThatARelayQueuesWhenReadyIsRecordedWithTheCallerOfTheRelay
+// checks that WhenReadyFor names the closure as RunOnMainFor does.
+func TestAFunctionThatARelayQueuesWhenReadyIsRecordedWithTheCallerOfTheRelay(t *testing.T) {
+	var mu sync.Mutex
+	var closures []StepRecord
+	flush, stop := RecordSteps(func(step StepRecord) {
+		if step.Kind == StepClosure {
+			mu.Lock()
+			closures = append(closures, step)
+			mu.Unlock()
+		}
+	}, func(uint64) {})
+	defer stop()
+	ran := make(chan struct{})
+	App.WhenReadyFor(func() { close(ran) })
+	<-ran
+	// The main thread appends the record of a closure after it returned and
+	// runs the closures in order, so the record is there once a later one ran.
+	RunOnMain(func() {})
+	flush()
+	mu.Lock()
+	defer mu.Unlock()
+	want := "github.com/egoist/mygo.TestAFunctionThatARelayQueuesWhenReadyIsRecordedWithTheCallerOfTheRelay"
+	if !slices.ContainsFunc(closures, func(step StepRecord) bool { return step.Callback == want }) {
+		t.Fatalf("the closure steps are %+v, want one of the sender %s", closures, want)
 	}
 }
 
