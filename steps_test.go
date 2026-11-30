@@ -8,7 +8,7 @@ import (
 
 func TestRecordStepsRunsNoGoroutineOnceItStopped(t *testing.T) {
 	before := runtime.NumGoroutine()
-	stop := RecordSteps(func(StepRecord) {}, func(uint64) {})
+	_, stop := RecordSteps(func(StepRecord) {}, func(uint64) {})
 	stop()
 	deadline := time.Now().Add(time.Second)
 	for runtime.NumGoroutine() > before {

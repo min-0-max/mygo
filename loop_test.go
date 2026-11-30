@@ -3,6 +3,7 @@
 package mygo
 
 import (
+	"sync"
 	"testing"
 	"time"
 
@@ -46,7 +47,7 @@ func TestLoopInsideQueuedFunction(t *testing.T) {
 // RunOnMain and this test are, are passed over.
 func TestAPostedFunctionIsRecordedWithItsSender(t *testing.T) {
 	var closures []StepRecord
-	stop := RecordSteps(func(step StepRecord) {
+	_, stop := RecordSteps(func(step StepRecord) {
 		if step.Kind == StepClosure {
 			closures = append(closures, step)
 		}
@@ -62,5 +63,37 @@ func TestAPostedFunctionIsRecordedWithItsSender(t *testing.T) {
 	}
 	if got := closures[len(closures)-1]; got.Callback != "testing.tRunner" || got.Return < got.Entry {
 		t.Fatalf("the closure step is %+v, want the sender testing.tRunner", got)
+	}
+}
+
+// TestFlushReportsTheStepsThatReturnedBeforeIt checks that a flush of the
+// recording reports every step that returned before the flush, so a reader
+// that flushes before a span finds no step of the time before it in the span.
+func TestFlushReportsTheStepsThatReturnedBeforeIt(t *testing.T) {
+	var mu sync.Mutex
+	var closures []StepRecord
+	flush, stop := RecordSteps(func(step StepRecord) {
+		if step.Kind == StepClosure {
+			mu.Lock()
+			closures = append(closures, step)
+			mu.Unlock()
+		}
+	}, func(uint64) {})
+	defer stop()
+	ran := false
+	RunOnMain(func() { ran = true })
+	// The main thread appends the record of a closure after the closure
+	// returned, and it runs the closures in order, so the closure of the
+	// test has returned with its record once a later closure ran.
+	RunOnMain(func() {})
+	flush()
+	mu.Lock()
+	reported := len(closures)
+	mu.Unlock()
+	if !ran {
+		t.Fatal("the posted function did not run")
+	}
+	if reported == 0 {
+		t.Fatal("the flush returned before it reported the step of the posted function")
 	}
 }
