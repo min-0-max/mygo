@@ -558,11 +558,13 @@ func TestFramesFollowByTheRefresh(t *testing.T) {
 	}
 }
 
-// TestAThirdDrawableAwaitsFramesFollowing checks that the layer keeps two
-// drawables through the few frames that opening a view draws in a row, so
-// that they cost no third drawable, gets a third once frames keep following,
-// and goes back to two with the idle trim.
-func TestAThirdDrawableAwaitsFramesFollowing(t *testing.T) {
+// TestALayerAllowsThreeDrawables checks that the layer allows three
+// drawables from its creation, through frames that follow each other and
+// after the idle trim, so that a frame that comes right after two others,
+// as the first frame of a drag after the frames of a window becoming key,
+// takes a free drawable instead of waiting for the display to let go of
+// one. The idle trim frees the memory of the drawables by their size.
+func TestALayerAllowsThreeDrawables(t *testing.T) {
 	r := layerRenderer(t)
 	refreshes := followRefreshes
 	followRefreshes = 2
@@ -574,31 +576,19 @@ func TestAThirdDrawableAwaitsFramesFollowing(t *testing.T) {
 		pool(func() { n = sendMain(r.layer, "maximumDrawableCount") })
 		return n
 	}
-	frame := func(i int) {
-		t.Helper()
+	if n := count(); n != 3 {
+		t.Fatalf("a new layer allows %d drawables, want 3", n)
+	}
+	for i := 0; i < 3; i++ {
 		render(t, r, squareAt(i), nil)
 		r.pre.wait()
-	}
-	frame(0)
-	for i := 1; i < framesForThird; i++ {
-		frame(i)
-		if n := count(); n != 2 {
-			t.Fatalf("after %d frames following, the layer allows %d drawables, want 2", i, n)
+		if n := count(); n != 3 {
+			t.Fatalf("after %d frames following, the layer allows %d drawables, want 3", i+1, n)
 		}
 	}
-	frame(framesForThird)
-	if n := count(); n != 3 {
-		t.Fatalf("after %d frames following, the layer allows %d drawables, want 3", framesForThird, n)
-	}
 	r.trim()
-	if n := count(); n != 2 {
-		t.Fatalf("after the idle trim, the layer allows %d drawables, want 2", n)
-	}
-	r.lastRender = time.Now().Add(-time.Minute)
-	frame(0)
-	frame(1)
-	if n := count(); n != 2 {
-		t.Fatalf("the count of frames following outlived the trim: the layer allows %d drawables, want 2", n)
+	if n := count(); n != 3 {
+		t.Fatalf("after the idle trim, the layer allows %d drawables, want 3", n)
 	}
 }
 
@@ -633,11 +623,11 @@ func openTransaction(r *Renderer) (commit func()) {
 	}
 }
 
-// TestAnOpenTransactionHoldsTheNextFrame draws two frames presenting with
-// a transaction the application keeps open: of the layer's two drawables,
-// the first frame's is bound to the transaction until it commits and the
-// other is shown, so the second takes none, which would wait a second for a
-// commit that its wait keeps from coming. It waits, built.
+// TestAnOpenTransactionHoldsTheNextFrame draws three frames presenting with
+// a transaction the application keeps open: of the layer's three drawables,
+// those of the first two frames are bound to the transaction until it
+// commits and the other is shown, so the third takes none, which would wait
+// a second for a commit that its wait keeps from coming. It waits, built.
 func TestAnOpenTransactionHoldsTheNextFrame(t *testing.T) {
 	r := layerRenderer(t)
 	r.SetPost(func(func()) {})
@@ -646,14 +636,15 @@ func TestAnOpenTransactionHoldsTheNextFrame(t *testing.T) {
 	commit := openTransaction(r)
 	defer commit()
 	render(t, r, transactAt(1), nil)
+	render(t, r, transactAt(2), nil)
 	*taken = 0
 	var held noticed
-	render(t, r, transactAt(2), &held)
+	render(t, r, transactAt(3), &held)
 	if f := r.FrameFacts(); f.Outcome != gpu.FrameStashed || f.DrawableWait != 0 {
-		t.Errorf("the second frame in the transaction: %+v, want it stashed, waiting for no drawable", f)
+		t.Errorf("the third frame in the transaction: %+v, want it stashed, waiting for no drawable", f)
 	}
 	if *taken != 0 || r.pending.cb == 0 {
-		t.Fatalf("the second frame in the transaction took %d drawables, pending %v", *taken, r.pending.cb != 0)
+		t.Fatalf("the third frame in the transaction took %d drawables, pending %v", *taken, r.pending.cb != 0)
 	}
 	held.want(t, "while the transaction is open")
 	if r.Ready(func() {}) {
@@ -671,8 +662,9 @@ func TestACommitDrawsTheHeldFrameOnce(t *testing.T) {
 	render(t, r, squareAt(0), nil)
 	commit := openTransaction(r)
 	render(t, r, transactAt(1), nil)
+	render(t, r, transactAt(2), nil)
 	var held noticed
-	render(t, r, transactAt(2), &held)
+	render(t, r, transactAt(3), &held)
 	woke := false
 	if r.Ready(func() { woke = true }) {
 		t.Fatal("ready while a frame waits")
