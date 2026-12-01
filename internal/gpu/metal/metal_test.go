@@ -161,8 +161,8 @@ func TestTrimDrawables(t *testing.T) {
 	defer r.Release()
 	pool(func() {
 		r.fit(800, 600, 1)
-		if n := sendMain(r.layer, "maximumDrawableCount"); n != 2 {
-			t.Errorf("drawable count = %d, want 2", n)
+		if n := sendMain(r.layer, "maximumDrawableCount"); n != layerDrawables {
+			t.Errorf("drawable count = %d, want %d", n, layerDrawables)
 		}
 		r.trim()
 		if !r.trimmed {
