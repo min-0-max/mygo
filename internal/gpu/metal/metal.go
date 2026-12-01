@@ -472,10 +472,6 @@ type Renderer struct {
 	// transaction. pre fetches the drawables of frames following each
 	// other, and pending is a frame waiting for its drawable (present.go).
 	synced bool
-	// following counts the frames in a row that followed the last, and third
-	// tells that the layer may have a third drawable (countFollowing).
-	following int
-	third     bool
 	// refreshRate returns the display's refresh rate (SetRefreshRate).
 	refreshRate func() float64
 	pre         presenter
@@ -567,9 +563,15 @@ func New(layer uintptr) (r *Renderer, err error) {
 		// Effects read their backdrops from the drawable, which their
 		// passes sample then.
 		sendMain(ml, "setFramebufferOnly:", 0)
-		// A layer starts with two drawables (countFollowing).
+		// Three drawables: one the display shows, one a frame just
+		// presented, and one free for the frame after it. With two, a frame
+		// that comes right after two others, as the first frame of a drag
+		// after the frames of a window becoming key, waits for the display
+		// to let go of one, most of a refresh or more, on the main thread.
+		// A third costs the memory of one drawable while frames come; the
+		// idle trim frees the drawables by their size.
 		if respondsTo(ml, "setMaximumDrawableCount:") {
-			sendMain(ml, "setMaximumDrawableCount:", 2)
+			sendMain(ml, "setMaximumDrawableCount:", layerDrawables)
 		}
 		// The first frame shows with the window's other changes; render
 		// decides for each frame.
@@ -1859,7 +1861,6 @@ func (r *Renderer) render(s *scene.Scene, done func(platform.Presentation, error
 		done(platform.PresentNoDamage, nil)
 		return nil
 	}
-	r.countFollowing()
 	if !sync && r.fetched != nil && !r.pre.ready(r.fetched) {
 		// The next drawable is being fetched: the frame is built now and
 		// drawn into it once the presenter has it.
@@ -2271,10 +2272,8 @@ func (r *Renderer) trim() {
 		sendMain(tx, "setDisableActions:", 1)
 		mainthread.Forward[struct{}](msgSend, r.layer, sel("setDrawableSize:"), cgSize{1, 1})
 		sendMain(tx, "commit")
-		r.setDrawables(2)
 	})
 	r.trimmed = true
-	r.following = 0
 }
 
 // renderOffscreen draws s into a texture of its own and returns its
