@@ -1856,6 +1856,15 @@ func (r *Renderer) render(s *scene.Scene, done func(platform.Presentation, error
 	damage, known := r.diff.Diff(s)
 	r.facts.Damage = gpu.DamageArea(damage, known, s.Width, s.Height)
 	if known && len(damage) == 0 && !sync {
+		// While the layer presents with the transaction, each commit of
+		// the application's transactions waits for the render server to
+		// answer, with a frame or none. A frame presented with the
+		// transaction was committed with it before this pass, unless an
+		// open transaction still holds its drawable, so the layer presents
+		// as soon as the GPU has a frame again.
+		if r.bound == 0 && !r.transaction {
+			r.presentWith(false)
+		}
 		r.redrew = redrewNothing
 		r.facts.Outcome = gpu.FrameUndamaged
 		done(platform.PresentNoDamage, nil)
