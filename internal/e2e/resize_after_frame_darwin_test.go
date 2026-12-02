@@ -9,6 +9,7 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/internal/darwin"
+	"github.com/egoist/mygo/internal/gpu/metal"
 	"github.com/egoist/mygo/internal/wait"
 	"github.com/egoist/mygo/ui"
 )
@@ -151,16 +152,16 @@ func TestContentWindowResizeRightAfterFrame(t *testing.T) {
 	})
 }
 
-// idle waits for the GPU renderer of a window to give its drawables back,
-// as it does once the window draws nothing for a while.
+// idle waits for the GPU renderer of a window to give back what its frames
+// hold, as it does once the window draws nothing for a while.
 func idle(t *testing.T, w *mygo.Window) {
 	t.Helper()
 	var trimmed, ok bool
 	if !wait.Poll(func() bool {
-		mygo.RunOnMain(func() { trimmed, ok = darwin.TestDrawablesTrimmed(w.NativeHandle()) })
+		mygo.RunOnMain(func() { trimmed, ok = metal.TestTrimmed(darwin.TestFrameLayer(w.NativeHandle())) })
 		return trimmed || !ok
 	}) {
-		t.Fatalf("the window's drawables were never given back (waited %v)", wait.Guard)
+		t.Fatalf("the window's renderer never gave back what its frames hold (waited %v)", wait.Guard)
 	}
 	if !ok {
 		t.Skip("the window draws without the GPU")

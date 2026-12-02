@@ -9,12 +9,14 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unsafe"
 
 	"github.com/ebitengine/purego"
 	"github.com/ebitengine/purego/objc"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/internal/darwin/mainthread"
+	"github.com/egoist/mygo/internal/gpu/metal"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -25,18 +27,21 @@ type nsRect struct{ X, Y, W, H float64 }
 // The functions that run on the calling thread are bound; those that run
 // on the main thread, through mainthread.Forward, are addresses: the
 // AppKit messages that take or return a struct, CFRelease of an event and
-// MTLCreateSystemDefaultDevice.
+// the run loop observer that notes the commits.
 var (
-	mediaTime    func() float64
-	getMethod    func(cls, sel uintptr) uintptr
-	setImp       func(m, imp uintptr) uintptr
-	scrollEvent  func(source uintptr, units, count uint32, dy, dx, dz int32) uintptr
-	setField     func(event uintptr, field uint32, v int64)
-	setLocation  func(event uintptr, p nsPoint)
-	getClass     func(obj uintptr) uintptr
-	msgSend      uintptr
-	cfRelease    uintptr
-	createDevice uintptr
+	mediaTime      func() float64
+	getMethod      func(cls, sel uintptr) uintptr
+	setImp         func(m, imp uintptr) uintptr
+	scrollEvent    func(source uintptr, units, count uint32, dy, dx, dz int32) uintptr
+	setField       func(event uintptr, field uint32, v int64)
+	setLocation    func(event uintptr, p nsPoint)
+	getClass       func(obj uintptr) uintptr
+	msgSend        uintptr
+	cfRelease      uintptr
+	observerCreate uintptr
+	runLoopGetMain uintptr
+	addObserver    uintptr
+	commonModes    uintptr
 )
 
 func load() error {
@@ -46,7 +51,6 @@ func load() error {
 		"/System/Library/Frameworks/QuartzCore.framework/QuartzCore",
 		"/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics",
 		"/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation",
-		"/System/Library/Frameworks/Metal.framework/Metal",
 	} {
 		h, err := purego.Dlopen(path, purego.RTLD_GLOBAL|purego.RTLD_NOW)
 		if err != nil {
@@ -66,11 +70,25 @@ func load() error {
 	if msgSend, err = purego.Dlsym(objcLib, "objc_msgSend"); err != nil {
 		return err
 	}
-	if cfRelease, err = purego.Dlsym(libs["CoreFoundation"], "CFRelease"); err != nil {
+	cf := libs["CoreFoundation"]
+	if cfRelease, err = purego.Dlsym(cf, "CFRelease"); err != nil {
 		return err
 	}
-	createDevice, err = purego.Dlsym(libs["Metal"], "MTLCreateSystemDefaultDevice")
-	return err
+	if observerCreate, err = purego.Dlsym(cf, "CFRunLoopObserverCreate"); err != nil {
+		return err
+	}
+	if runLoopGetMain, err = purego.Dlsym(cf, "CFRunLoopGetMain"); err != nil {
+		return err
+	}
+	if addObserver, err = purego.Dlsym(cf, "CFRunLoopAddObserver"); err != nil {
+		return err
+	}
+	modes, err := purego.Dlsym(cf, "kCFRunLoopCommonModes")
+	if err != nil {
+		return err
+	}
+	commonModes = **(**uintptr)(unsafe.Pointer(&modes))
+	return nil
 }
 
 func sel(name string) objc.SEL { return objc.RegisterName(name) }
@@ -80,13 +98,15 @@ func sel(name string) objc.SEL { return objc.RegisterName(name) }
 type event struct{ arrived, handling, handled float64 }
 
 // A frame: when it started (the tick or display that drew it), when the
-// main thread presented it, and the events it shows.
+// renderer set its surface as the layer's contents, when the transaction
+// carrying it committed, and the events it shows.
 type frame struct {
-	start, presented float64
-	events           []event
+	start, presented, committed float64
+	events                      []event
 }
 
-// A measured event, its frame, and when that reached the screen.
+// A measured event, its frame, and the display refresh that can show it
+// first.
 type sample struct {
 	event
 	frame *frame
@@ -96,25 +116,33 @@ type sample struct {
 var (
 	mu        sync.Mutex
 	measuring bool
-	pending   []event               // handled since the last frame presented
-	frames    = map[uint64]*frame{} // by drawableID, until shown
-	samples   []sample
-	shown     []float64 // when the frames presented while measuring were shown
-	presents  int       // frames presented while measuring
-	notShown  int       // of them
-	// The main thread's waits for drawables while measuring, in seconds.
-	mainWaits []float64
+	pending   []event  // handled since the last frame presented
+	presented []*frame // since the last commit
+	committed []*frame // while measuring
+	// vsync is the time of a display refresh that a tick of the surface's
+	// display link gave, 0 before one.
+	vsync float64
 	// On the main thread: when the frame being drawn started.
 	frameStart float64
-	presented  objc.Block
 
-	origNext, origPresentIn, origPresent, origTick, origUpdate uintptr
+	origTick, origUpdate uintptr
 )
 
-// swizzle wraps -[CAMetalLayer nextDrawable], the presents of drawables,
-// and the surface view's frame methods. The wrappers are methods of the
-// worker (mainthread.Method), and the implementations that they wrap run
-// on the main thread.
+// commitOrder is the order of the observer that notes the commits: right
+// after the observer of Core Animation (2000000), which commits the
+// transaction the frames set their surfaces in at the end of the run
+// loop's pass.
+const commitOrder = 2000001
+
+// The run loop activities after which Core Animation commits:
+// kCFRunLoopBeforeWaiting and kCFRunLoopExit.
+const commitActivities = 0x20 | 0x80
+
+// swizzle has the renderers tell the frames they present, observes the
+// commits of the main thread's transactions, and wraps the surface view's
+// frame methods. The wrappers are methods of the worker
+// (mainthread.Method), and the implementations that they wrap run on the
+// main thread.
 func swizzle() error {
 	wrap := func(class uintptr, name string, returnsObject bool, fn any) (uintptr, error) {
 		m := getMethod(class, uintptr(sel(name)))
@@ -123,47 +151,21 @@ func swizzle() error {
 		}
 		return setImp(m, mainthread.Method(purego.NewCallback(fn), returnsObject)), nil
 	}
-	var err error
-	origNext, err = wrap(uintptr(objc.GetClass("CAMetalLayer")), "nextDrawable", true, func(self, cmd uintptr) uintptr {
-		asked := mediaTime()
-		d := mainthread.Forward[uintptr](origNext, self, cmd)
-		if mainthread.IsMainThread() {
-			mu.Lock()
-			if measuring {
-				mainWaits = append(mainWaits, mediaTime()-asked)
-			}
-			mu.Unlock()
-		}
-		return d
-	})
-	if err != nil {
-		return err
+	metal.TestPresenting = func(layer, surface uintptr, transact bool) { present() }
+	callout := mainthread.Callback(purego.NewCallback(func(observer, activity, info uintptr) { commit() }))
+	observer := mainthread.Forward[uintptr](observerCreate, uintptr(0), uintptr(commitActivities), true, commitOrder, callout, uintptr(0))
+	if observer == 0 {
+		return errors.New("no run loop observer")
 	}
-	// The frame showing the events handled until it presents: frames
-	// present on the main thread, as soon as drawn (the command buffer's
-	// presentDrawable:) or with the transaction (the drawable's present).
-	device := objc.ID(mainthread.Forward[uintptr](createDevice))
-	mainthread.CheckSend(uintptr(device), uintptr(sel("newCommandQueue")))
-	queue := device.Send(sel("newCommandQueue"))
-	mainthread.CheckSend(uintptr(queue), uintptr(sel("commandBuffer")))
-	buffer := queue.Send(sel("commandBuffer"))
-	origPresentIn, err = wrap(uintptr(getClass(uintptr(buffer))), "presentDrawable:", false, func(self, cmd, d uintptr) {
-		present(d)
-		mainthread.Forward[struct{}](origPresentIn, self, cmd, d)
-	})
-	if err != nil {
-		return err
-	}
-	origPresent, err = wrap(uintptr(objc.GetClass("CAMetalDrawable")), "present", false, func(self, cmd uintptr) {
-		present(self)
-		mainthread.Forward[struct{}](origPresent, self, cmd)
-	})
-	if err != nil {
-		return err
-	}
+	mainthread.Forward[struct{}](addObserver, mainthread.Forward[uintptr](runLoopGetMain), observer, commonModes)
 	view := uintptr(objc.GetClass("MyGoSurfaceView"))
+	var err error
 	origTick, err = wrap(view, "mygoTick:", false, func(self, cmd, link uintptr) {
 		frameStart = mediaTime()
+		at := mainthread.Send[float64](objc.ID(link), sel("timestamp"))
+		mu.Lock()
+		vsync = at
+		mu.Unlock()
 		mainthread.Forward[struct{}](origTick, self, cmd, link)
 	})
 	if err != nil {
@@ -176,47 +178,29 @@ func swizzle() error {
 	return err
 }
 
-// present notes the frame presenting drawable d, once: a command
-// buffer's presentDrawable: may present it with present.
-func present(d uintptr) {
+// present notes a frame whose surface the renderer sets as the layer's
+// contents now, showing the events handled since the last.
+func present() {
 	f := &frame{start: frameStart, presented: mediaTime()}
-	id := mainthread.Send[uint64](objc.ID(d), sel("drawableID"))
 	mu.Lock()
-	if frames[id] != nil {
-		mu.Unlock()
-		return
-	}
 	f.events, pending = pending, nil
-	frames[id] = f
-	if measuring {
-		presents++
-	}
+	presented = append(presented, f)
 	mu.Unlock()
-	mainthread.Send[struct{}](objc.ID(d), sel("addPresentedHandler:"), presented)
 }
 
-func init() {
-	presented = mainthread.Block(objc.NewBlock(func(_ objc.Block, d objc.ID) {
-		at := mainthread.Send[float64](d, sel("presentedTime"))
-		id := mainthread.Send[uint64](d, sel("drawableID"))
-		mu.Lock()
-		defer mu.Unlock()
-		f := frames[id]
-		delete(frames, id)
-		if f == nil || !measuring {
-			return
+// commit notes that the transaction carrying the frames presented since
+// the last commit committed, on the main thread.
+func commit() {
+	at := mediaTime()
+	mu.Lock()
+	defer mu.Unlock()
+	for _, f := range presented {
+		f.committed = at
+		if measuring {
+			committed = append(committed, f)
 		}
-		if at == 0 {
-			// Another frame replaced it before the screen showed it,
-			// showing its events too: they are not counted.
-			notShown++
-			return
-		}
-		shown = append(shown, at)
-		for _, e := range f.events {
-			samples = append(samples, sample{e, f, at})
-		}
-	}))
+	}
+	presented = presented[:0]
 }
 
 // The window's state.
@@ -465,29 +449,45 @@ func run(events, warmup int) error {
 			time.Sleep(300 * time.Millisecond)
 		}
 	}
-	// The last frames reach the screen.
+	// The last frames commit.
 	time.Sleep(300 * time.Millisecond)
 	mu.Lock()
 	measuring = false
-	ss, at, waits, np, ns := samples, shown, mainWaits, presents, notShown
+	fs, base := committed, vsync
 	mu.Unlock()
-	if np == 0 {
+	if len(fs) == 0 {
 		return errors.New("no frame presented")
 	}
+	if base == 0 || refresh <= 0 {
+		return errors.New("no display refresh reported")
+	}
+	// The first refresh after a frame's commit is the earliest that can
+	// show it: a layer's contents carry no time at which the screen showed
+	// them. A frame whose next committed before that refresh is replaced
+	// by it and never shows.
+	period := 1 / refresh
+	refreshAfter := func(t float64) float64 { return base + math.Ceil((t-base)/period)*period }
 	var f figures
-	f.refresh, f.events = refresh, float64(len(ss))
-	// The frames: how long the main thread waited for drawables, and how
-	// many refreshes, from the first frame shown to the last, showed a new
-	// one (all, for an animation, but for frames not drawn in time).
-	for _, w := range waits {
-		f.mainWait += w * 1000 / float64(np)
-		if w > 0.004 {
-			f.blocked += 100 / float64(np)
+	f.refresh = refresh
+	var ss []sample
+	var at []float64
+	notShown := 0
+	for i, fr := range fs {
+		shown := refreshAfter(fr.committed)
+		if i+1 < len(fs) && refreshAfter(fs[i+1].committed) == shown {
+			notShown++
+			continue
+		}
+		at = append(at, shown)
+		for _, e := range fr.events {
+			ss = append(ss, sample{e, fr, shown})
 		}
 	}
-	f.notShown = 100 * float64(ns) / float64(np)
-	if len(at) > 1 && refresh > 0 {
-		slices.Sort(at)
+	f.events = float64(len(ss))
+	f.notShown = 100 * float64(notShown) / float64(len(fs))
+	// How many refreshes, from the first frame shown to the last, showed a
+	// new one (all, for an animation, but for frames not drawn in time).
+	if len(at) > 1 {
 		refreshes := map[int64]bool{}
 		for _, t := range at {
 			refreshes[int64(math.Round(t*refresh))] = true
@@ -497,7 +497,7 @@ func run(events, warmup int) error {
 	}
 	if len(ss) == 0 {
 		if mode != "anim" && mode != "heavy" {
-			return errors.New("no event reached the screen")
+			return errors.New("no event was shown")
 		}
 		fmt.Println(f.line())
 		return nil
@@ -509,7 +509,8 @@ func run(events, warmup int) error {
 		f.queue += (s.handling - s.arrived) * 1000 / k
 		f.handle += (s.handled - s.handling) * 1000 / k
 		f.toPresent += (s.frame.presented - s.handled) * 1000 / k
-		f.toScreen += (s.shown - s.frame.presented) * 1000 / k
+		f.toCommit += (s.frame.committed - s.frame.presented) * 1000 / k
+		f.toRefresh += (s.shown - s.frame.committed) * 1000 / k
 	}
 	slices.Sort(total)
 	for _, t := range total {

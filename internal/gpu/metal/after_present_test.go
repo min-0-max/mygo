@@ -7,16 +7,14 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/egoist/mygo/internal/gpu"
 	"github.com/egoist/mygo/internal/platform"
 	"github.com/egoist/mygo/internal/scene"
-	"github.com/egoist/mygo/internal/wait"
 )
 
-// The states of a command buffer (MTLCommandBufferStatus).
-const (
-	cbCommitted = 2
-	cbScheduled = 3
-)
+// cbScheduled is the state of a scheduled command buffer
+// (MTLCommandBufferStatus).
+const cbScheduled = 3
 
 // layerRenderer returns a renderer drawing into a layer of its own.
 func layerRenderer(t *testing.T) *Renderer {
@@ -83,9 +81,8 @@ func render(t *testing.T, r *Renderer, s *scene.Scene, n *noticed) {
 }
 
 // TestAfterPresentRunsAfterThePresent checks that the notice of a frame
-// presented as soon as drawn runs once, after its command buffer, which
-// presents its drawable, was committed and the presenter went on to the
-// next frame's drawable.
+// that does not change the layer runs once, after its command buffer was
+// scheduled and its surface set as the layer's contents.
 func TestAfterPresentRunsAfterThePresent(t *testing.T) {
 	r := layerRenderer(t)
 	if err := r.Render(squareAt(0)); err != nil { // changes the layer
@@ -93,29 +90,27 @@ func TestAfterPresentRunsAfterThePresent(t *testing.T) {
 	}
 	var n noticed
 	var status uintptr
-	var next bool
+	var contents id
 	err := r.RenderNotice(squareAt(1), func(p platform.Presentation, err error) {
 		n.add(p, err)
 		status = send(r.inflight[r.inUse], "status")
-		r.pre.mu.Lock()
-		next = r.pre.fetching || r.pre.drawable != 0
-		r.pre.mu.Unlock()
+		contents = sendMain(r.layer, "contents")
 	}, n.again)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if r.synced {
-		t.Fatal("the frame presented with the transaction")
+	if f := r.FrameFacts(); f.Outcome != gpu.FrameImmediate {
+		t.Fatalf("the frame that does not change the layer: %+v", f)
 	}
 	n.want(t, "a frame presented", platform.Presented)
-	if status < cbCommitted || !next {
-		t.Fatalf("in the notice: command buffer status %d, next drawable being fetched %v: before the present", status, next)
+	if status < cbScheduled || contents == 0 || contents != r.shown {
+		t.Fatalf("in the notice: command buffer status %d, contents %#x of the surface %#x", status, contents, r.shown)
 	}
 }
 
 // TestAfterPresentInsideTheTransaction checks that the notice of a frame
-// presenting with the Core Animation transaction runs once its drawable's
-// present ran, inside the transaction, before it commits.
+// changing the layer runs once its surface was set, inside the open
+// transaction, before it commits.
 func TestAfterPresentInsideTheTransaction(t *testing.T) {
 	r := layerRenderer(t)
 	tx := class("CATransaction")
@@ -134,8 +129,8 @@ func TestAfterPresentInsideTheTransaction(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !r.synced {
-		t.Fatal("the frame changing the layer did not present with the transaction")
+	if f := r.FrameFacts(); f.Outcome != gpu.FrameTransaction {
+		t.Fatalf("the frame changing the layer: %+v, want it shown with the transaction", f)
 	}
 	n.want(t, "a frame presented with the transaction", platform.Presented)
 	if !open || status < cbScheduled {
@@ -155,100 +150,37 @@ func TestAfterPresentNoDamage(t *testing.T) {
 	n.want(t, "the same scene again", platform.PresentNoDamage)
 }
 
-// TestAfterPresentNoDrawable checks that a frame finding no drawable, as
-// when the display holds them all past nextDrawable's second, is answered
-// so.
-func TestAfterPresentNoDrawable(t *testing.T) {
+// TestAfterPresentNoSurface checks that a frame for which the system makes
+// no surface is answered so.
+func TestAfterPresentNoSurface(t *testing.T) {
 	r := layerRenderer(t)
 	if err := r.Render(squareAt(0)); err != nil {
 		t.Fatal(err)
 	}
-	take := frameDrawable
-	frameDrawable = func(id) id { return 0 }
-	defer func() { frameDrawable = take }()
+	create := newIOSurface
+	newIOSurface = func(id) id { return 0 }
+	defer func() { newIOSurface = create }()
+	// The one surface made is shown, so the frame needs another.
 	var n noticed
 	render(t, r, squareAt(1), &n)
-	n.want(t, "with no drawable", platform.PresentNoDrawable)
+	n.want(t, "with no surface", platform.PresentNoDrawable)
 }
 
-// pendingRenderer returns a renderer whose next frame waits for its
-// drawable, which the presenter fetches once gate gives way, and the
-// channel of what it posts to the main thread. The frames before it must
-// have presented: a process that made all the drawables it can, about
-// 16383, gets none, from any layer, even once it let them go, and its
-// frames would not wait.
-func pendingRenderer(t *testing.T) (r *Renderer, gate chan struct{}, posted chan func()) {
-	t.Helper()
-	r = layerRenderer(t)
-	posted = make(chan func(), 4)
-	r.SetPost(func(fn func()) { posted <- fn })
-	gate = make(chan struct{})
-	next := nextDrawable
-	nextDrawable = func(l id) id { <-gate; return next(l) }
-	t.Cleanup(func() { nextDrawable = next })
-	var first noticed
-	render(t, r, squareAt(0), &first) // with the transaction: no fetch after
-	render(t, r, squareAt(1), &first) // takes its drawable, then the presenter fetches the next
-	first.want(t, "the frames before", platform.Presented, platform.Presented)
-	return r, gate, posted
-}
-
-// TestAfterPresentPendingFrames checks that the notice of a frame waiting
-// for its drawable runs once the frame drew into it and presented.
-func TestAfterPresentPendingFrames(t *testing.T) {
-	r, gate, posted := pendingRenderer(t)
-	defer close(gate)
-	var drawn noticed
-	render(t, r, squareAt(2), &drawn)
-	if r.pending.cb == 0 {
-		t.Fatal("the frame did not wait for the drawable being fetched")
-	}
-	drawn.want(t, "while the frame waits for its drawable")
-	gate <- struct{}{} // the fetch ends
-	wait.For(t, "the post", posted)()
-	drawn.want(t, "once its drawable came", platform.Presented)
-	if drawn.agains != 0 {
-		t.Fatalf("handed on %d times", drawn.agains)
-	}
-}
-
-// TestAfterPresentPendingDropped checks that a frame waiting for its
-// drawable that is dropped, as the renderer trims its drawables or is let
-// go, hands its notice on to the frame drawn next, which shows what it
-// would have, and answers nothing itself.
-func TestAfterPresentPendingDropped(t *testing.T) {
-	r, gate, _ := pendingRenderer(t)
-	var dropped noticed
-	render(t, r, squareAt(2), &dropped)
-	if r.pending.cb == 0 {
-		t.Fatal("the frame did not wait for the drawable being fetched")
-	}
-	pool(r.dropPending)
-	close(gate)
-	r.pre.drain()
-	if dropped.agains != 1 || len(dropped.got) != 0 {
-		t.Fatalf("dropped before its drawable came: handed on %d times, answered %v", dropped.agains, dropped.got)
-	}
-}
-
-// TestAfterPresentFailed checks that a frame waiting for its drawable that
-// fails to draw into it is answered so, with the error.
+// TestAfterPresentFailed checks that a frame that fails to draw returns
+// the error and answers nothing.
 func TestAfterPresentFailed(t *testing.T) {
-	r, gate, posted := pendingRenderer(t)
-	defer close(gate)
-	var failed noticed
-	render(t, r, squareAt(2), &failed)
-	if r.pending.cb == 0 {
-		t.Fatal("the frame did not wait for the drawable being fetched")
+	r := layerRenderer(t)
+	if err := r.Render(squareAt(0)); err != nil {
+		t.Fatal(err)
 	}
 	encoder := renderEncoder
 	renderEncoder = func(id, id) id { return 0 }
 	defer func() { renderEncoder = encoder }()
 	r.checked = false
-	gate <- struct{}{}
-	wait.For(t, "the post", posted)()
-	failed.want(t, "the frame failing to draw", platform.PresentFailed)
-	if err := failed.errs[0]; err == nil || !strings.Contains(err.Error(), "no render encoder") {
+	var failed noticed
+	err := r.RenderNotice(squareAt(2), failed.add, failed.again)
+	if err == nil || !strings.Contains(err.Error(), "no render encoder") {
 		t.Fatalf("the frame failing to draw: error %v", err)
 	}
+	failed.want(t, "the frame failing to draw")
 }

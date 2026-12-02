@@ -110,7 +110,7 @@ framework safely. Read it before changing anything under `internal/`.
 │   ├── menuicon/       menu items' PNG icons as premultiplied, scaled pixels (Windows)
 │   ├── update/         update manifests, signatures, archives and delta updates
 │   ├── idlemem/        measures apps' memory once idle, for the benchmarks
-│   ├── inputlatency/   measures how long input takes to reach the screen in native UI (macOS)
+│   ├── inputlatency/   measures how long input takes to show in native UI (macOS)
 │   └── e2e/            GUI tests and benchmarks against the real backend (MYGO_E2E=1)
 ├── packages/           Bun workspace (with the examples' frontends):
 │   ├── bridge/         the runtime injected into pages (→ internal/bridge/bridge.js)
@@ -4073,8 +4073,7 @@ either.
   own is not on them. `HoldFrames` lives in `windowHost` (`holding`,
   `heldFrame`): `SurfaceFrame` is swallowed, frames answer `AfterPresent`
   with `PresentHeld`, and Metal pins the layer's autoresizing mask to the
-  top left (`Renderer.HoldFrames`), dropping a frame that waited for its
-  drawable.
+  top left (`Renderer.HoldFrames`).
 - **Web views** (`webview.go`, `ui/webview.go`, `webview.go` of each
   backend). `Window.NewWebView` makes a web view of a window showing
   `Content`, whose page lives in a `Window` of its own that no list holds,
@@ -4801,7 +4800,7 @@ either.
   its own, which the renderer makes the first time the effect draws; one
   reading its backdrop draws after a backdrop step (`Builder.Backdrops`):
   the renderer ends its pass, reads the backdrop's area of what it drew
-  (Metal from the drawable, which is not `framebufferOnly`; Direct3D 11
+  (Metal from the frame's surface, whose texture is shader-readable; Direct3D 11
   and OpenGL from a copy of the area, `CopySubresourceRegion` and
   `glCopyTexSubImage2D`, whose rows go up), averages and blurs it with two
   small pipelines (`down` and `blur`, scissored to the texels they
@@ -4947,53 +4946,39 @@ either.
     Xcode's `metal` tools), which
     spares a first launch the 100 to 150 ms Metal takes to compile the
     source until it has cached it; a library older than `shader.metal`
-    falls back to that, and its test fails. It draws into a CAMetalLayer
-    it adds to the surface view's layer. The command queue, shaders,
-    sampler and placeholder texture are made on demand. A frame that
-    changes the layer (its size, scale or pixel format), the placement
-    (box, clip or covers) of a web view or a native view element, or the
-    placement of a native glass view (`scene.Scene.Transact`), which move
-    in the window's transaction, presents with the Core Animation
-    transaction (`presentsWithTransaction`), so a live resize shows no
-    stretched frames; the others present as soon as the GPU has
-    them (`presentDrawable:`), sparing a pass of AppKit's display cycle
-    and a commit of the transaction each: an animation at 120 Hz takes
-    about half the main thread's time it would. A resize's frame that
-    AppKit asks for (`updateLayer`) after one presented with the
-    transaction, outside a live resize, draws at the display link's next
-    tick, as for a window resized from its view, or right after the frame
-    that took back the drawables given back when idle: drawn in AppKit's
-    display of the view, presented with the transaction too, it did not
-    show, and the window kept the last frame stretched to its new size
-    (#1044). The main thread never
-    waits for the display: after each frame presented as soon as drawn, a
-    goroutine on a thread of its own (`present.go`) takes the next frame's
-    drawable, which `nextDrawable` holds back while the display holds the
-    others, most of a refresh at times. A frame that comes while it does
-    is built at once, its canvases and instances ready, and waits
-    (`pendingFrame`); once the goroutine has the drawable, it has the
-    main thread (`SetPost`, through `surface.Conn.Post`) draw the frame
-    into it and present it. Frames of the display link's ticks
-    (`platform.SurfaceEvent.Paced`) are not built while one waits
-    (`Renderer.Ready`, `windowHost.waitDisplay`): the next draws once it
-    was presented (`platform.PacedSurface.FrameNow`), at the time its tick
-    asked for it, so that what moves keeps its pace; the link keeps
-    ticking meanwhile. Other frames, as a resize's, draw the waiting one
-    first. Frames presented with the transaction, which change the layer,
-    take their drawable on the main thread, as the first after a pause
-    does, after any being taken. Building a frame before its drawable
-    comes, as blocking for it did, keeps the GPU as busy: building only
-    once the drawable came drew a sixth fewer frames where the GPU took
-    most of each refresh. Instances use two frame slots, for
+    falls back to that, and its test fails. It draws each frame into an
+    IOSurface of its own, through a Metal texture over it, and sets the
+    surface as the contents of a plain CALayer that it adds to the surface
+    view's layer (`present.go`, named `platform.FrameLayerName`), in the
+    Core Animation transaction open on the main thread or in the one that
+    Core Animation commits at the end of the run loop's pass. The command
+    queue, shaders, sampler and placeholder texture are made on demand. A
+    frame that changes the layer (its size, scale or pixel format), the
+    placement (box, clip or covers) of a web view or a native view element,
+    or the placement of a native glass view (`scene.Scene.Transact`) shows
+    in the same commit as the window's changes, so a live resize shows no
+    stretched frames. A CAMetalLayer presenting with the transaction
+    (`presentsWithTransaction`) did the same, but while it does, each
+    commit of the application's transactions waits for the render server
+    to answer, which stalled the main thread for 24 to 49 ms at times; the
+    contents of a layer are a change of the transaction like any other,
+    committed without that wait (a probe that did both in two windows at
+    once for 90 s: four stalls of 24 to 47 ms for the drawable, a longest
+    commit of 0.28 ms for the surface). A frame commits its command buffer
+    and waits until it is scheduled before it sets its surface: the GPU
+    runs the commands of all processes in the order they were scheduled,
+    so the render server, which reads the surface after the commit, reads
+    the frame drawn, as Dawn's `WaitForCommandsToBeScheduled` relies on.
+    A frame draws into a surface of its size and format that is not the
+    one shown and that the render server reads no more (`isInUse`), made
+    when there is none, so no frame waits for one; a surface of another
+    size or format goes once another shows. The messages to IOSurfaces go
+    to the main thread, as Apple documents none as safe on another.
+    Instances use two frame slots, for
     the main target and each canvas, and a slot waits only for the command
     buffer that last used it. Updating an atlas or image texture in place
     still waits for every frame in flight. Rendering a canvas into its
-    texture stays ordered on the command queue. The layer keeps three
-    drawables, as Core Animation makes while a window animates: with two,
-    on a ProMotion display, frames waited for one most of each refresh,
-    and a fifth of the frames went undrawn. The third costs a frame of memory while a window animates.
-    Waiting for a drawable remains separate from waiting for an instance
-    buffer, so offscreen encode timings do not establish presentation latency.
+    texture stays ordered on the command queue.
     Opaque fill cores use an unblended pipeline in BGRA8; float16 keeps
     blending to preserve its interpolation rounding. Fragment functions are
     specialized by batch class and continuous corners, with general shaders
@@ -5008,28 +4993,28 @@ either.
     because specialization otherwise changes rounding. Function constant
     indices 0 through 7 belong to the renderer; effects start their own at 8.
     Two seconds after the last frame, as the
-    driver frees its own memory of frames, a timer shrinks the drawables,
-    which frees all but the one shown, until the next frame makes them
-    again, and releases GPU instance buffers, atlas/image textures,
+    driver frees its own memory of frames, a timer lets go of the
+    surfaces but the one shown, until the next frame makes them again,
+    and releases GPU instance buffers, atlas/image textures,
     backdrop textures and the command queue, whose memory of frames the
     driver keeps as long as it lives: an idle window keeps one frame of
-    memory. Its
-    drawables are not `framebufferOnly`, as effects sample the drawable
-    for their backdrops.
-    A frame draws only what changed since its drawable was drawn. Core
-    Animation hands the layer's drawables out in turn, and each holds the
-    frame drawn into it last: the renderer keeps, by the drawable's
-    texture (retained, so that no other takes its address), what changed
+    memory. The
+    textures of its surfaces are shader-readable, as effects sample the
+    frame's target for their backdrops.
+    A frame draws only what changed since its surface was drawn. The
+    frames draw into the surfaces in turn, and each holds the frame drawn
+    into it last: the renderer keeps, by the surface's texture (retained,
+    so that no other takes its address), what changed
     in the frames since (`gpu.Ages`, as EGL's buffer age says), found by
     comparing each scene with the last (`scene.Differ`, as the CPU
     renderer does), grows it by the backdrops of the effects it meets,
-    and, while that is less than half the frame, loads the drawable
+    and, while that is less than half the frame, loads the surface
     rather than clearing it, copies a texel cleared to the frame's color
     over the area (with the `down` pass, so that the GPU converts the
     color as it does clearing), and draws the batches scissored to it,
     leaving out those outside. The area is up to eight rectangles apart
     from each other (`gpu.Part`, from the Differ's, which `gpu.Ages`
-    keeps for each drawable, those that meet or nearly do merged, and
+    keeps for each surface, those that meet or nearly do merged, and
     past eight the two whose union grows least): a spinner in one corner
     and a progress bar in the other redraw themselves, not all between,
     each batch drawing once in each rectangle it meets, so that none is
@@ -5040,10 +5025,9 @@ either.
     and a spinner 0.4 rather than 2.9, on an M5. Copying the last frame
     forward instead (a blit) costs about what drawing it whole does, 0.34
     ms against 0.43 at 3456×2000. A frame whose scene is the last one's
-    draws nothing and takes no drawable. Apple does not document that
-    drawables keep what was drawn: a drawable not seen yet, the drawables
-    of a new size or format, and those after the timer shrank them draw
-    whole, and `MYGO_PARTIAL=0` draws every frame whole. The pixels are
+    draws nothing and takes no surface. A surface not drawn yet, the
+    surfaces of a new size or format, and those after the timer let them
+    go draw whole, and `MYGO_PARTIAL=0` draws every frame whole. The pixels are
     those of the frame drawn whole, byte for byte: an op that the builder
     puts under another pipeline than in the last frame (a batch
     specialized for other classes, a pipeline made meanwhile) draws a
@@ -5761,19 +5745,25 @@ site reads when it is built: start them with the benchmark's name.
 ### Input latency
 
 `go run ./internal/inputlatency` measures, on macOS, how long input takes
-to show on screen in native UI: from when an event arrives to when the
-frame showing it reaches the display, as its drawable's presented handler
-tells (`presentedTime`). Each run is a process with a window shown without
-activating the app, which types into a text area, scrolls a list with the
-trackpad or drags a box, with events at any time within a refresh, or
-animates with no input (`anim`, and `heavy`, which keeps the GPU busy
-most of each refresh), and prints what the latency is made of: waiting
-for the main thread, handling the event, then to the frame's present
-(the next tick, building, a drawable), and to the screen; and of the
-frames, how long the main thread waited for drawables, and what share of
-the refreshes showed a new frame. The window server settles
-in a state that lasts a run and changes from run to run, so compare the
-medians of several runs (`-runs`, six by default), alternating builds.
+to show in native UI: from when an event arrives to the first display
+refresh after the commit of the transaction that carries the frame showing
+it, the earliest refresh that can show it; a layer's contents carry no
+time at which the screen showed them. Each run is a process with a window
+shown without activating the app, which types into a text area, scrolls a
+list with the trackpad or drags a box, with events at any time within a
+refresh, or animates with no input (`anim`, and `heavy`, which keeps the
+GPU busy most of each refresh), and prints what the latency is made of:
+waiting for the main thread, handling the event, then to the frame's
+present (the next tick, building), to the commit and to the refresh after
+it; and of the frames, what share of the refreshes showed a new frame and
+what share were replaced before the refresh after their commit. The
+window server settles in a state that lasts a run and changes from run to
+run, so compare the medians of several runs (`-runs`, six by default),
+alternating builds.
+
+The figures below were measured while frames presented the drawables of a
+CAMetalLayer, whose presented handlers gave the time at which the screen
+showed each.
 
 On an M5 with a 120 Hz external display (eight runs each, Oct 2026), a
 key typed in a text area shows in 26.6 ms on average (99th percentile
@@ -6052,7 +6042,7 @@ which npm allows only for packages that exist: the first release uses an
 | native UI surface | layer-backed NSView, frames from `CADisplayLink` (a timer at the display's rate before macOS 14), input methods through NSTextInputClient | GtkGLArea (GtkDrawingArea without a GPU), GtkIMMulticontext | `MyGoSurface` child window, IMM32 |
 | native UI data drags | NSDraggingSession, NSPasteboardItemDataProvider, NSDraggingDestination | GTK drag contexts, MIME selections, text/uri-list | OLE IDataObject, IDropSource, IDropTarget, Shell drag images |
 | native UI accessibility | `NSAccessibilityElement` subclasses | ATK objects (GObject types registered through purego), bridged to AT-SPI by GTK | UI Automation fragments (COM objects; assembly thunks for the methods taking doubles) |
-| native UI rendering | Metal, into a CAMetalLayer presenting as soon as drawn, or with the Core Animation transaction for frames that resize it or move web views, native view elements or native glass views | OpenGL 3.3 or ES 3.0 in the GtkGLArea's render signal; on the CPU, painted with cairo, where OpenGL runs on the CPU | Direct3D 11 (WARP without a GPU), flip-model swap chain presenting dirty rectangles |
+| native UI rendering | Metal, into IOSurfaces set as the contents of a layer in the Core Animation transaction, which commits frames that resize it or move web views, native view elements or native glass views with those changes | OpenGL 3.3 or ES 3.0 in the GtkGLArea's render signal; on the CPU, painted with cairo, where OpenGL runs on the CPU | Direct3D 11 (WARP without a GPU), flip-model swap chain presenting dirty rectangles |
 | web views in native UI | WKWebView in a clip view under the surface; `hitTest:` lets the pointer through | WebKitWebView in a `GtkLayout` under the area in a `GtkOverlay`; an input shape lets the pointer through | WebView2 composition controller in a DirectComposition target under the frames'; the surface sends it the mouse |
 | audio output | Audio Queue on the default output | PulseAudio simple API (PipeWire too), else ALSA `default` | WASAPI shared mode, reopened when the default output changes |
 | gamepads | GameController.framework, extended gamepad profile | evdev, the kernel's gamepad layout, Xbox's X and Y swapped back | XInput, four slots, Guide by `XInputGetStateEx` |

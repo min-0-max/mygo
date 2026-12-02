@@ -38,9 +38,6 @@ func init() {
 	// make the pipelines they need first (TestFramesNeverWaitForACompile
 	// tests the other way).
 	syncPipelines = true
-	// However long a frame takes here, the next follows it
-	// (TestAFrameAloneFetchesNoDrawable tests a frame that does not).
-	followRefreshes = 1 << 20
 }
 
 func TestDrawsAsTheCPURenderer(t *testing.T) {
@@ -140,39 +137,6 @@ func TestShaderLibrary(t *testing.T) {
 		t.Fatal("Metal does not load the compiled library")
 	}
 	pool(func() { release(&lib) })
-}
-
-// TestTrimDrawables checks that a renderer starts with two drawables, and that
-// trimming them shrinks them until the next frame.
-func TestTrimDrawables(t *testing.T) {
-	if err := load(); err != nil {
-		t.Skip("no Metal:", err)
-	}
-	var layer id
-	pool(func() { layer = sendMain(class("CALayer"), "new") })
-	if layer == 0 {
-		t.Skip("no Core Animation")
-	}
-	defer pool(func() { release(&layer) })
-	r, err := New(uintptr(layer))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer r.Release()
-	pool(func() {
-		r.fit(800, 600, 1)
-		if n := sendMain(r.layer, "maximumDrawableCount"); n != layerDrawables {
-			t.Errorf("drawable count = %d, want %d", n, layerDrawables)
-		}
-		r.trim()
-		if !r.trimmed {
-			t.Error("idle trim did not shrink the drawables")
-		}
-		r.fit(800, 600, 1)
-		if r.trimmed {
-			t.Error("next frame did not restore the drawables")
-		}
-	})
 }
 
 // TestTrimCommandQueue checks that a trimmed renderer holds no command queue,

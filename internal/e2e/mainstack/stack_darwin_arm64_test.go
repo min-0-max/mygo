@@ -22,6 +22,8 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/internal/darwin"
+	"github.com/egoist/mygo/internal/gpu/metal"
+	"github.com/egoist/mygo/internal/platform"
 	"github.com/egoist/mygo/internal/surface"
 	"github.com/egoist/mygo/internal/wait"
 	"github.com/egoist/mygo/ui"
@@ -52,7 +54,7 @@ var phaseNames = [phaseCount]string{
 	phaseRunOnMain: "window 1: RunOnMain from another goroutine",
 	phaseModal:     "window 1: modal panel",
 	phaseMenu:      "window 1: menu",
-	phaseTrim:      "window 1: the drawable trimmed to 1x1",
+	phaseTrim:      "window 1: the renderer trimmed",
 	phaseSignals:   "window 1: SIGCHLD and SIGURG",
 	phaseFrames2:   "window 2 (native UI without a web view): frames",
 	phaseInput2:    "window 2: injected pointer moves and keys",
@@ -119,7 +121,7 @@ func TestTheMainThreadRunsNoCodeOutsideItsOwnStack(t *testing.T) {
 	case p.count == 0:
 		t.Error("window 2: no frame presented during the live resize")
 	case p.mismatched > 0:
-		t.Errorf("window 2: %d of %d frames presented during the live resize had a drawable of another size than the layer's, first %s", p.mismatched, p.count, p.first)
+		t.Errorf("window 2: %d of %d frames presented during the live resize had a surface of another size than the layer's pixels, first %s", p.mismatched, p.count, p.first)
 	}
 }
 
@@ -576,22 +578,22 @@ func (r *stackRun) drive() {
 	})
 
 	var layer1 objc.ID
-	mygo.RunOnMain(func() { layer1 = metalLayer(handle1) })
+	mygo.RunOnMain(func() { layer1 = frameLayer(handle1) })
 	trimmed := func() (trimmed bool) {
-		mygo.RunOnMain(func() { s := mainSend[size](layer1, sel("drawableSize")); trimmed = s.W == 1 && s.H == 1 })
+		mygo.RunOnMain(func() { trimmed, _ = metal.TestTrimmed(uintptr(layer1)) })
 		return trimmed
 	}
-	// A frame makes the drawables at full size again, and the renderer
-	// trims them once the window stayed idle.
+	// A frame has the renderer make what its frames hold again, and the
+	// renderer trims it once the window stayed idle.
 	setPhase(phaseTrim)
 	r.note(phaseTrim, "")
 	switch {
 	case layer1 == 0:
-		r.note(phaseTrim, "the window has no CAMetalLayer")
+		r.note(phaseTrim, "the window has no frame layer")
 	case !func() bool { w1.Invalidate(); return wait.Poll(func() bool { return !trimmed() }) }():
-		r.note(phaseTrim, "a frame did not make the drawable at full size")
+		r.note(phaseTrim, "a frame did not end the trim")
 	case !wait.Poll(trimmed):
-		r.note(phaseTrim, "the drawable did not shrink to 1x1")
+		r.note(phaseTrim, "the renderer did not trim")
 	}
 
 	setPhase(phaseSignals)
@@ -655,8 +657,10 @@ func (r *stackRun) drive() {
 		r.mu.Unlock()
 	})
 	var layer2 uintptr
-	mygo.RunOnMain(func() { layer2 = uintptr(metalLayer(handle2)) })
-	mygo.RunOnMain(func() { onPresent(func(layer, drawable uintptr) { r.presented(handle2, layer2, layer, drawable) }) })
+	mygo.RunOnMain(func() { layer2 = uintptr(frameLayer(handle2)) })
+	mygo.RunOnMain(func() {
+		onPresent(func(layer, surface uintptr, _ bool) { r.presented(handle2, layer2, layer, surface) })
+	})
 	setPhase(phaseResize)
 	r.resize(w2, content2)
 	mygo.RunOnMain(func() { onPresent(nil) })
@@ -667,11 +671,11 @@ func (r *stackRun) drive() {
 
 	setPhase(-1)
 	var associated bool
-	mygo.RunOnMain(func() { associated = associateWeak(metalLayer(handle2), &weakLayerObject) })
+	mygo.RunOnMain(func() { associated = associateWeak(frameLayer(handle2), &weakLayerObject) })
 	setPhase(phaseClose)
 	r.note(phaseClose, "")
 	if !associated {
-		r.note(phaseClose, "the window has no CAMetalLayer")
+		r.note(phaseClose, "the window has no frame layer")
 	}
 	w2.Close()
 	if !wait.Poll(w2.IsDestroyed) {
@@ -684,7 +688,7 @@ func (r *stackRun) drive() {
 		}
 		return obj == 0
 	}) {
-		r.note(phaseClose, "the window's CAMetalLayer was not deallocated")
+		r.note(phaseClose, "the window's frame layer was not deallocated")
 	}
 	if associated {
 		objcDestroyWeak(&weakLayerObject)
@@ -959,45 +963,46 @@ func (r *stackRun) pressKey(handle uintptr) (send func()) {
 	}
 }
 
-// presented checks, for a frame that the renderer of layer presents in
-// drawable, that the texture of the drawable has the drawable size of the
-// layer while window 2, whose renderer's layer is layer2, is in a live
-// resize. In a step.
-func (r *stackRun) presented(handle2, layer2, layer, drawable uintptr) {
+// presented checks, for a frame that the renderer of layer shows in the
+// IOSurface surface, that the surface has the size of the layer in pixels
+// while window 2, whose renderer's layer is layer2, is in a live resize. In
+// a step.
+func (r *stackRun) presented(handle2, layer2, layer, surface uintptr) {
 	if layer != layer2 {
 		return
 	}
 	var live bool
-	var tex, layerSize size
+	var layerSize size
 	r.spend(func() {
 		live = mainSend[bool](mainSend[objc.ID](objc.ID(handle2), sel("contentView")), sel("inLiveResize"))
-		layerSize = mainSend[size](objc.ID(layer), sel("drawableSize"))
+		bounds := mainSend[rect](objc.ID(layer), sel("bounds"))
+		scale := mainSend[float64](objc.ID(layer), sel("contentsScale"))
+		layerSize = size{bounds.Size.W * scale, bounds.Size.H * scale}
 	})
-	// The drawable's texture runs its messages on the calling thread.
-	t := objc.ID(drawable).Send(sel("texture"))
-	tex = size{float64(objc.Send[uint](t, sel("width"))), float64(objc.Send[uint](t, sel("height")))}
+	// An IOSurface runs its messages on the calling thread.
+	got := size{float64(objc.Send[uint](objc.ID(surface), sel("width"))), float64(objc.Send[uint](objc.ID(surface), sel("height")))}
 	if !live {
 		return
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.presents.count++
-	if tex != layerSize {
+	if got != layerSize {
 		r.presents.mismatched++
 		if r.presents.first == "" {
-			r.presents.first = fmt.Sprintf("%vx%v for %vx%v", tex.W, tex.H, layerSize.W, layerSize.H)
+			r.presents.first = fmt.Sprintf("%vx%v for %vx%v", got.W, got.H, layerSize.W, layerSize.H)
 		}
 	}
 }
 
-// metalLayer returns the CAMetalLayer of the surface view of a window. In
-// a step.
-func metalLayer(handle uintptr) objc.ID {
+// frameLayer returns the layer that shows the GPU renderer's frames of a
+// window (platform.FrameLayerName). In a step.
+func frameLayer(handle uintptr) objc.ID {
 	view := findView(mainSend[objc.ID](objc.ID(handle), sel("contentView")), "MyGoSurfaceView")
 	if view == 0 {
 		return 0
 	}
-	return findLayer(mainSend[objc.ID](view, sel("layer")), "CAMetalLayer")
+	return findNamedLayer(mainSend[objc.ID](view, sel("layer")), platform.FrameLayerName)
 }
 
 // associationKey is the key of the association, and weakLayerObject the
