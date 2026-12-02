@@ -72,14 +72,16 @@ func (r *Renderer) newSurface(w, h int, wide bool) *frameSurface {
 	if wide {
 		format, bytes, pixelFormat, space = surfaceFormatRGBA16Half, 8, pixelFormatRGBA16Float, extendedSRGBList
 	}
-	// The messages to IOSurfaces and to the dictionary run on the main
-	// thread: Apple documents neither as safe on another thread.
+	// The dictionary of the properties belongs to this thread alone, as a
+	// Foundation collection does (mainthread.CallingThreadReceivers); the
+	// messages to IOSurfaces run on the main thread: Apple documents them
+	// as safe on no other thread.
 	number := func(v uintptr) id { return send(class("NSNumber"), "numberWithUnsignedLong:", v) }
-	props := sendMain(sendMain(class("NSMutableDictionary"), "alloc"), "init")
-	sendMain(props, "setObject:forKey:", number(uintptr(w)), surfaceWidth)
-	sendMain(props, "setObject:forKey:", number(uintptr(h)), surfaceHeight)
-	sendMain(props, "setObject:forKey:", number(bytes), surfaceBytesPerElement)
-	sendMain(props, "setObject:forKey:", number(format), surfacePixelFormat)
+	props := send(send(class("NSMutableDictionary"), "alloc"), "init")
+	send(props, "setObject:forKey:", number(uintptr(w)), surfaceWidth)
+	send(props, "setObject:forKey:", number(uintptr(h)), surfaceHeight)
+	send(props, "setObject:forKey:", number(bytes), surfaceBytesPerElement)
+	send(props, "setObject:forKey:", number(format), surfacePixelFormat)
 	io := newIOSurface(props)
 	release(&props)
 	if io == 0 {
