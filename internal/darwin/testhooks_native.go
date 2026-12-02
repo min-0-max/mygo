@@ -157,17 +157,12 @@ func TestMoveMouse(handle uintptr, x, y float64) {
 	})
 }
 
-// TestPresentsWithTransaction reports whether a CAMetalLayer presents with
-// the Core Animation transaction.
-func TestPresentsWithTransaction(layer uintptr) bool {
-	return sendBool(id(layer), "presentsWithTransaction")
-}
-
-// TestMetalLayerFrame returns the box of the Metal layer of a window from
-// the top left of its content, in points.
-func TestMetalLayerFrame(handle uintptr) (x, y, w, h float64) {
+// TestFrameLayerFrame returns the box of the layer that shows the GPU
+// renderer's frames of a window from the top left of its content, in
+// points.
+func TestFrameLayerFrame(handle uintptr) (x, y, w, h float64) {
 	s := theBackend.byNSWindow[id(handle)].surface
-	l, super := s.metalLayer(), send(s.view, "layer")
+	l, super := s.frameLayer(), send(s.view, "layer")
 	f, b := msgRect(l, sel("frame")), msgRect(super, sel("bounds"))
 	y = f.Origin.Y
 	if !sendBool(super, "isGeometryFlipped") {

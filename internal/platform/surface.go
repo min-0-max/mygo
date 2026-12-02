@@ -107,8 +107,9 @@ const (
 	// PresentNoDamage tells that the scene changed nothing of the frame
 	// before, and no frame presented.
 	PresentNoDamage
-	// PresentNoDrawable tells that the frame found no drawable to draw
-	// into, as when the display held them all past the wait for one.
+	// PresentNoDrawable tells that the frame found no drawable or surface
+	// to draw into, as when the display held them all past the wait for
+	// one, or the system made none.
 	PresentNoDrawable
 	// PresentHeld tells that the window holds its frames, as while
 	// nothing of it shows.
@@ -120,6 +121,11 @@ const (
 	// that came with it.
 	PresentFailed
 )
+
+// FrameLayerName is the name of the layer that shows the frames that the
+// GPU renderer draws on macOS (internal/gpu/metal), among the sublayers of
+// the layer of a window's surface view.
+const FrameLayerName = "mygo.frames"
 
 // WideGamutSurface is a Surface that tells whether its window's screen
 // shows colors outside the sRGB gamut (macOS's).

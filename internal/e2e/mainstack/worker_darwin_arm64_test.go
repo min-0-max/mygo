@@ -22,10 +22,10 @@ func mainSend[R any](recv objc.ID, s objc.SEL, args ...any) R {
 // to the main thread so far.
 func forwarded() uint64 { return mainthread.Forwarded() }
 
-// onPresent has the renderers call fn with their layer and the drawable
-// of each frame before it requests its presentation, until it is called
-// with nil. In a step.
-func onPresent(fn func(layer, drawable uintptr)) { metal.TestPresenting = fn }
+// onPresent has the renderers call fn with their layer, the IOSurface of
+// each frame and whether it shows with the transaction, before it sets the
+// surface as the layer's contents, until it is called with nil. In a step.
+func onPresent(fn func(layer, surface uintptr, transact bool)) { metal.TestPresenting = fn }
 
 // onEnding has the worker call fn in the step that ends it, the last Go
 // code of the steps of App.Run.
