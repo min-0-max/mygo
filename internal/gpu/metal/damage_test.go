@@ -13,7 +13,7 @@ import (
 )
 
 // TestPartialFramesMatchWhole draws random scenes changing a little at a
-// time into three targets in turn, as a CAMetalLayer's drawables are,
+// time into three targets in turn, as a renderer's surfaces are,
 // each frame only where it changed since its target was drawn, and
 // requires the bytes of each frame drawn whole: in BGRA8 and float16
 // targets, over an opaque color and a translucent one.

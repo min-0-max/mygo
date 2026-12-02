@@ -249,20 +249,26 @@ func findView(v objc.ID, className string) objc.ID {
 	return 0
 }
 
-// findLayer returns the first layer in the tree of l that is of class
-// className. In a step.
-func findLayer(l objc.ID, className string) objc.ID {
-	if isKind(l, className) {
-		return l
-	}
-	sublayers := mainSend[objc.ID](l, sel("sublayers"))
-	if sublayers == 0 {
+// findNamedLayer returns the first layer in the tree of l named name. In
+// a step.
+func findNamedLayer(l objc.ID, name string) objc.ID {
+	want := nsString(name)
+	defer want.Send(sel("release"))
+	var find func(l objc.ID) objc.ID
+	find = func(l objc.ID) objc.ID {
+		if n := mainSend[objc.ID](l, sel("name")); n != 0 && objc.Send[bool](n, sel("isEqualToString:"), want) {
+			return l
+		}
+		sublayers := mainSend[objc.ID](l, sel("sublayers"))
+		if sublayers == 0 {
+			return 0
+		}
+		for i := range objc.Send[int](sublayers, sel("count")) {
+			if found := find(sublayers.Send(sel("objectAtIndex:"), i)); found != 0 {
+				return found
+			}
+		}
 		return 0
 	}
-	for i := range objc.Send[int](sublayers, sel("count")) {
-		if found := findLayer(sublayers.Send(sel("objectAtIndex:"), i), className); found != 0 {
-			return found
-		}
-	}
-	return 0
+	return find(l)
 }
