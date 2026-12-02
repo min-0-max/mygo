@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/internal/wait"
 )
@@ -54,6 +55,14 @@ func runChild(t *testing.T, child string) (string, error) {
 	t.Cleanup(func() { cmd.Process.Kill() })
 	done := make(chan error, 1)
 	go func() { done <- cmd.Wait() }()
-	err := wait.For(t, "the "+child+" child to end", done)
-	return out.String(), err
+	select {
+	case err := <-done:
+		return out.String(), err
+	case <-time.After(wait.Guard):
+		// The output says which phases the child ended before it hung.
+		cmd.Process.Kill()
+		<-done
+		t.Fatalf("the %s child to end never happened (waited %v); its output:\n%s", child, wait.Guard, out.String())
+		return "", nil
+	}
 }
