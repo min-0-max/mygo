@@ -859,8 +859,15 @@ func (r *stackRun) resize(w *mygo.Window, c surface.Automated) {
 		}
 	}
 	mygo.RunOnMain(func() {
-		const leftMouseDown = 1
+		const leftMouseDown, leftMouseDragged = 1, 6
 		postMouse(handle, leftMouseDown, x, y)
+		// AppKit decides that a press on the edge of a window resizes it
+		// when a drag moves 5 points from the press
+		// (+[NSWindow _mouseHysteresisCheck:withExpiration:andDistance:
+		// finalMouseLocation:]), and takes that drag from the queue: the
+		// live resize starts with the drag after it. This drag goes to the
+		// check, so the first drag of the live resize comes after it.
+		postMouse(handle, leftMouseDragged, x+6, y+6)
 		drag(0)
 		r.mu.Lock()
 		r.drag = drag
