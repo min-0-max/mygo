@@ -38,3 +38,14 @@ func TestLoopInsideQueuedFunction(t *testing.T) {
 		t.Fatal("the function queued behind one running a loop did not run")
 	}
 }
+
+// TestARelayRunsItsFunction checks that RunOnMainFor and WhenReadyFor run
+// the function on every platform, whether or not it records steps.
+func TestARelayRunsItsFunction(t *testing.T) {
+	ran := make(chan struct{})
+	RunOnMainFor(func() { close(ran) })
+	<-ran
+	ready := make(chan struct{})
+	App.WhenReadyFor(func() { close(ready) })
+	<-ready
+}
