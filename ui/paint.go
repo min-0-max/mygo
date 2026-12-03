@@ -7,6 +7,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+	"unsafe"
 	"weak"
 
 	"github.com/egoist/mygo/internal/imagesrc"
@@ -139,6 +140,8 @@ func (rt *engine) paint(root *node, w, h, scale float32) {
 	// reused as the parts are painted again, as masks of the transient
 	// room are.
 	rt.transient = rt.text.TransientUses()-uses > rt.partTransient || rt.paths.spill.opened-opened > rt.paths.spill.inParts
+	moving := rt.animating || rt.repainting || !rt.repaintAt.IsZero()
+	rt.text.Review(uintptr(unsafe.Pointer(rt)), !moving)
 }
 
 // roundFrame cuts a frame s, pw wide and ph high, to corners of radius: a clip

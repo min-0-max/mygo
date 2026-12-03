@@ -46,7 +46,7 @@ func NewFrames() (*Frames, error) {
 
 // Name returns the name of the GPU, as "Apple M2".
 func (f *Frames) Name() (name string) {
-	pool(func() { name = goString(send(f.r.device, "name")) })
+	pool(func() { name = goString(sendMain(f.r.device, "name")) })
 	return name
 }
 
@@ -109,7 +109,7 @@ func (f *Frames) commit(s *scene.Scene, target id, read bool) error {
 		send(blit, "synchronizeResource:", target)
 		send(blit, "endEncoding")
 	}
-	send(cb, "commit")
+	byReceiver(cb, "commit")
 	f.r.track(cb)
 	f.last = send(cb, "retain")
 	f.r.sweepIfDue()

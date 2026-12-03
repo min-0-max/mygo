@@ -22,6 +22,5 @@ func Main(m *testing.M) {
 	if runLoop == nil {
 		os.Exit(m.Run())
 	}
-	go func() { os.Exit(m.Run()) }()
-	runLoop()
+	runLoop(func() { os.Exit(m.Run()) })
 }

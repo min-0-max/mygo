@@ -15,7 +15,7 @@ func TestErrorsAreUnsupported(t *testing.T) {
 	b := New()
 	errs := map[string]error{
 		"Init":      b.Init(nil, platform.AppOptions{}),
-		"Run":       b.Run(),
+		"Run":       b.Run(func() error { return nil }, func() {}),
 		"NewWindow": newWindow(b),
 		"NewTray":   newTray(b),
 	}

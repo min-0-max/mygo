@@ -9,6 +9,8 @@ import (
 	"unsafe"
 
 	"github.com/ebitengine/purego"
+
+	"github.com/egoist/mygo/internal/darwin/mainthread"
 )
 
 // macOS plays through an Audio Queue on the default output, which follows
@@ -47,18 +49,21 @@ var (
 	aqLoad sync.Once
 	aqErr  error
 
-	audioQueueNewOutput      func(format *audioStreamBasicDescription, callback uintptr, user uintptr, runLoop, runLoopMode uintptr, flags uint32, out *uintptr) int32
-	audioQueueAllocateBuffer func(q uintptr, size uint32, out **audioQueueBuffer) int32
-	audioQueueStart          func(q uintptr, at uintptr) int32
-	audioQueueStop           func(q uintptr, immediate bool) int32
-	audioQueueDispose        func(q uintptr, immediate bool) int32
-	dispatchSemaphoreCreate  func(value int) uintptr
-	dispatchRelease          func(obj uintptr)
+	// The functions of Audio Queue Services, which run on the main thread
+	// (mainthread.Forward).
+	audioQueueNewOutput      uintptr
+	audioQueueAllocateBuffer uintptr
+	audioQueueEnqueueBuffer  uintptr
+	audioQueueStart          uintptr
+	audioQueueStop           uintptr
+	audioQueueDispose        uintptr
+
+	dispatchSemaphoreCreate func(value int) uintptr
+	dispatchRelease         func(obj uintptr)
 
 	// Called on every buffer, through a cCaller.
-	audioQueueEnqueueBuffer uintptr
-	dispatchSemaphoreWait   uintptr
-	dispatchTime            uintptr
+	dispatchSemaphoreWait uintptr
+	dispatchTime          uintptr
 
 	dispatchSemaphoreSignal uintptr // every queue's callback
 )
@@ -70,14 +75,24 @@ func loadAudioToolbox() error {
 			aqErr = err
 			return
 		}
-		purego.RegisterLibFunc(&audioQueueNewOutput, lib, "AudioQueueNewOutput")
-		purego.RegisterLibFunc(&audioQueueAllocateBuffer, lib, "AudioQueueAllocateBuffer")
-		purego.RegisterLibFunc(&audioQueueStart, lib, "AudioQueueStart")
-		purego.RegisterLibFunc(&audioQueueStop, lib, "AudioQueueStop")
-		purego.RegisterLibFunc(&audioQueueDispose, lib, "AudioQueueDispose")
-		purego.RegisterLibFunc(&dispatchSemaphoreCreate, purego.RTLD_DEFAULT, "dispatch_semaphore_create")
-		purego.RegisterLibFunc(&dispatchRelease, purego.RTLD_DEFAULT, "dispatch_release")
-		audioQueueEnqueueBuffer = cFunc(lib, "AudioQueueEnqueueBuffer")
+		for _, f := range []struct {
+			addr *uintptr
+			name string
+		}{
+			{&audioQueueNewOutput, "AudioQueueNewOutput"},
+			{&audioQueueAllocateBuffer, "AudioQueueAllocateBuffer"},
+			{&audioQueueEnqueueBuffer, "AudioQueueEnqueueBuffer"},
+			{&audioQueueStart, "AudioQueueStart"},
+			{&audioQueueStop, "AudioQueueStop"},
+			{&audioQueueDispose, "AudioQueueDispose"},
+		} {
+			if *f.addr, err = purego.Dlsym(lib, f.name); err != nil {
+				aqErr = err
+				return
+			}
+		}
+		mainthread.Bind(&dispatchSemaphoreCreate, purego.RTLD_DEFAULT, "dispatch_semaphore_create")
+		mainthread.Bind(&dispatchRelease, purego.RTLD_DEFAULT, "dispatch_release")
 		dispatchSemaphoreWait = cFunc(purego.RTLD_DEFAULT, "dispatch_semaphore_wait")
 		dispatchSemaphoreSignal = cFunc(purego.RTLD_DEFAULT, "dispatch_semaphore_signal")
 		dispatchTime = cFunc(purego.RTLD_DEFAULT, "dispatch_time")
@@ -117,12 +132,12 @@ func openDevice(ahead time.Duration) (device, int, error) {
 	n := max(2, int((int64(ahead)*sampleRate/int64(time.Second)+aqFrames-1)/aqFrames))
 	// Fails only for a negative value.
 	d := &aqDevice{sema: dispatchSemaphoreCreate(0), bufs: make([]*audioQueueBuffer, n)}
-	if st := audioQueueNewOutput(&desc, dispatchSemaphoreSignal, d.sema, 0, 0, 0, &d.q); st != 0 {
+	if st := mainthread.Forward[int32](audioQueueNewOutput, &desc, dispatchSemaphoreSignal, d.sema, uintptr(0), uintptr(0), uint32(0), &d.q); st != 0 {
 		dispatchRelease(d.sema)
 		return nil, 0, fmt.Errorf("audio: AudioQueueNewOutput failed (OSStatus %d)", st)
 	}
 	for i := range d.bufs {
-		if st := audioQueueAllocateBuffer(d.q, aqFrames*channels*4, &d.bufs[i]); st != 0 {
+		if st := mainthread.Forward[int32](audioQueueAllocateBuffer, d.q, uint32(aqFrames*channels*4), &d.bufs[i]); st != 0 {
 			d.close()
 			return nil, 0, fmt.Errorf("audio: AudioQueueAllocateBuffer failed (OSStatus %d)", st)
 		}
@@ -143,15 +158,14 @@ func (d *aqDevice) write(samples []float32) error {
 	d.next = (d.next + 1) % len(d.bufs)
 	copy(unsafe.Slice((*float32)(b.audioData), len(samples)), samples)
 	b.audioDataByteSize = uint32(len(samples) * 4)
-	// b is C memory, as a cCaller needs.
-	if st := int32(d.c.call(audioQueueEnqueueBuffer, d.q, uintptr(unsafe.Pointer(b)), 0, 0)); st != 0 {
+	if st := mainthread.Forward[int32](audioQueueEnqueueBuffer, d.q, b, uint32(0), uintptr(0)); st != 0 {
 		return fmt.Errorf("audio: AudioQueueEnqueueBuffer failed (OSStatus %d)", st)
 	}
 	if !d.started {
 		// Start once every buffer holds something, not to begin with an
 		// underrun.
 		if d.queued++; d.queued == len(d.bufs) {
-			if st := audioQueueStart(d.q, 0); st != 0 {
+			if st := mainthread.Forward[int32](audioQueueStart, d.q, uintptr(0)); st != 0 {
 				return fmt.Errorf("audio: AudioQueueStart failed (OSStatus %d)", st)
 			}
 			d.started = true
@@ -162,8 +176,8 @@ func (d *aqDevice) write(samples []float32) error {
 
 func (d *aqDevice) close() {
 	// Synchronous: no callback runs once it returns.
-	audioQueueStop(d.q, true)
-	audioQueueDispose(d.q, true)
+	mainthread.Forward[int32](audioQueueStop, d.q, true)
+	mainthread.Forward[int32](audioQueueDispose, d.q, true)
 	// Never below its initial value, which dispatch_release requires.
 	dispatchRelease(d.sema)
 }

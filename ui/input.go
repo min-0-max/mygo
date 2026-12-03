@@ -103,6 +103,10 @@ func (rt *engine) event(ev platform.SurfaceEvent) (taken bool) {
 			rt.requestFrame()
 		}
 	case platform.SurfaceHidden:
+		// The frame asked for waits until some of the window shows.
+		if rt.host.occluded() {
+			rt.host.framesHeld()
+		}
 		if rt.hiddenAsked {
 			// A view that asks builds once more, out of sight, to stop
 			// what it does while none of the window shows.

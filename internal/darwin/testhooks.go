@@ -14,6 +14,7 @@ import (
 
 	"github.com/ebitengine/purego"
 	"github.com/ebitengine/purego/objc"
+	"github.com/egoist/mygo/internal/darwin/mainthread"
 	"github.com/egoist/mygo/internal/platform"
 	"github.com/egoist/mygo/transfer"
 )
@@ -88,17 +89,19 @@ func menuItemAt(path []string) (menu id, index int, err error) {
 	return 0, 0, fmt.Errorf("mygo: no menu item")
 }
 
-// TestMenuItemHasSubmenu reports whether an item of the application menu,
-// found as TestPerformMenuItem finds it, holds a submenu.
-func TestMenuItemHasSubmenu(path ...string) (has bool, err error) {
+// TestIsServicesMenu reports whether the submenu of an item of the
+// application menu, found as TestPerformMenuItem finds it, is the menu that
+// AppKit fills with the services.
+func TestIsServicesMenu(path ...string) (services bool, err error) {
 	withPool(func() {
 		var menu id
 		var index int
 		if menu, index, err = menuItemAt(path); err == nil {
-			has = sendBool(send(menu, "itemAtIndex:", uintptr(index)), "hasSubmenu")
+			sub := send(send(menu, "itemAtIndex:", uintptr(index)), "submenu")
+			services = sub != 0 && sub == send(theBackend.app, "servicesMenu")
 		}
 	})
-	return has, err
+	return services, err
 }
 
 // TestPerformKeyEquivalent sends a key press with the Command key (and
@@ -119,6 +122,16 @@ func TestPerformKeyEquivalent(key string, shift bool) bool {
 		handled = sendBool(send(theBackend.app, "mainMenu"), "performKeyEquivalent:", uintptr(ev))
 	})
 	return handled
+}
+
+// TestFrameFirings returns how many times the display link of a window's
+// surface ticked and its frame timer fired (mygoTick:, mygoTimer:), 0 for
+// a window without a surface.
+func TestFrameFirings(handle uintptr) int {
+	if w := theBackend.byNSWindow[id(handle)]; w != nil && w.surface != nil {
+		return w.surface.firings
+	}
+	return 0
 }
 
 // TestOnScreen reports whether some of a window shows on screen, as the
@@ -225,7 +238,7 @@ func TestAcceptsFirstMouse(handle uintptr, x, y float64) (accepts bool) {
 		content := send(id(handle), "contentView")
 		bounds := msgRect(content, sel("bounds"))
 		hit := msgHitTest(content, sel("hitTest:"), NSPoint{X: x, Y: bounds.Size.Height - y})
-		accepts = hit != 0 && objc.Send[bool](hit, sel("acceptsFirstMouse:"), id(0))
+		accepts = hit != 0 && sendBool(hit, "acceptsFirstMouse:", 0)
 	})
 	return accepts
 }
@@ -261,9 +274,9 @@ func TestPostMouseMove(x, y float64) bool {
 
 func postMouse(x, y float64, typ uint32) bool {
 	testPostOnce.Do(func() {
-		purego.RegisterLibFunc(&cgPreflightPostEventAccess, libCG, "CGPreflightPostEventAccess")
-		purego.RegisterLibFunc(&cgEventCreateMouseEvent, libCG, "CGEventCreateMouseEvent")
-		purego.RegisterLibFunc(&cgEventPost, libCG, "CGEventPost")
+		mainthread.Bind(&cgPreflightPostEventAccess, libCG, "CGPreflightPostEventAccess")
+		mainthread.Bind(&cgEventCreateMouseEvent, libCG, "CGEventCreateMouseEvent")
+		mainthread.Bind(&cgEventPost, libCG, "CGEventPost")
 	})
 	if !cgPreflightPostEventAccess() {
 		return false
@@ -484,12 +497,12 @@ func TestSecondaryClickAsPrimary(handle uintptr, x, y float64) (ok bool) {
 		return false
 	}
 	testSideOnce.Do(func() {
-		purego.RegisterLibFunc(&cgEventSetIntegerValueField, libCG, "CGEventSetIntegerValueField")
+		mainthread.Bind(&cgEventSetIntegerValueField, libCG, "CGEventSetIntegerValueField")
 	})
 	testPinchOnce.Do(func() {
-		purego.RegisterLibFunc(&cgEventSetType, libCG, "CGEventSetType")
-		purego.RegisterLibFunc(&cgEventSetDoubleValueField, libCG, "CGEventSetDoubleValueField")
-		purego.RegisterLibFunc(&cgEventSetLocation, libCG, "CGEventSetLocation")
+		mainthread.Bind(&cgEventSetType, libCG, "CGEventSetType")
+		mainthread.Bind(&cgEventSetDoubleValueField, libCG, "CGEventSetDoubleValueField")
+		mainthread.Bind(&cgEventSetLocation, libCG, "CGEventSetLocation")
 	})
 	withPool(func() {
 		content := msgRect(send(w.win, "contentView"), sel("frame"))
@@ -537,7 +550,7 @@ func TestSideButton(handle uintptr, back bool) bool {
 		return false
 	}
 	testSideOnce.Do(func() {
-		purego.RegisterLibFunc(&cgEventSetIntegerValueField, libCG, "CGEventSetIntegerValueField")
+		mainthread.Bind(&cgEventSetIntegerValueField, libCG, "CGEventSetIntegerValueField")
 	})
 	button := int64(4)
 	if back {
@@ -579,12 +592,12 @@ func TestPinch(handle uintptr, x, y, magnification float64) (ok bool) {
 		return false
 	}
 	testSideOnce.Do(func() {
-		purego.RegisterLibFunc(&cgEventSetIntegerValueField, libCG, "CGEventSetIntegerValueField")
+		mainthread.Bind(&cgEventSetIntegerValueField, libCG, "CGEventSetIntegerValueField")
 	})
 	testPinchOnce.Do(func() {
-		purego.RegisterLibFunc(&cgEventSetType, libCG, "CGEventSetType")
-		purego.RegisterLibFunc(&cgEventSetDoubleValueField, libCG, "CGEventSetDoubleValueField")
-		purego.RegisterLibFunc(&cgEventSetLocation, libCG, "CGEventSetLocation")
+		mainthread.Bind(&cgEventSetType, libCG, "CGEventSetType")
+		mainthread.Bind(&cgEventSetDoubleValueField, libCG, "CGEventSetDoubleValueField")
+		mainthread.Bind(&cgEventSetLocation, libCG, "CGEventSetLocation")
 	})
 	withPool(func() {
 		content := msgRect(send(w.win, "contentView"), sel("frame"))
@@ -628,12 +641,12 @@ func TestSwipe(handle uintptr, back bool) (ok bool) {
 		return false
 	}
 	testSideOnce.Do(func() {
-		purego.RegisterLibFunc(&cgEventSetIntegerValueField, libCG, "CGEventSetIntegerValueField")
+		mainthread.Bind(&cgEventSetIntegerValueField, libCG, "CGEventSetIntegerValueField")
 	})
 	testPinchOnce.Do(func() {
-		purego.RegisterLibFunc(&cgEventSetType, libCG, "CGEventSetType")
-		purego.RegisterLibFunc(&cgEventSetDoubleValueField, libCG, "CGEventSetDoubleValueField")
-		purego.RegisterLibFunc(&cgEventSetLocation, libCG, "CGEventSetLocation")
+		mainthread.Bind(&cgEventSetType, libCG, "CGEventSetType")
+		mainthread.Bind(&cgEventSetDoubleValueField, libCG, "CGEventSetDoubleValueField")
+		mainthread.Bind(&cgEventSetLocation, libCG, "CGEventSetLocation")
 	})
 	withPool(func() {
 		content := msgRect(send(w.win, "contentView"), sel("frame"))
@@ -863,6 +876,35 @@ func TestIsFrontmost() bool {
 		front = app != 0 && sendInt(app, "processIdentifier") == os.Getpid()
 	})
 	return front
+}
+
+// frontProcess holds the Process Manager's functions that answer the
+// front process, looked up once.
+var frontProcess struct {
+	once     sync.Once
+	get, pid uintptr
+}
+
+// TestFrontProcess returns the process identifier of the front
+// application as the window server answers it at the call, after the
+// calls the application made before it, unlike frontmostApplication,
+// which NSWorkspace updates later from a notification.
+func TestFrontProcess() (int, error) {
+	frontProcess.once.Do(func() {
+		load()
+		// Carbon links the Process Manager (HIServices).
+		frontProcess.get = mustDlsym(libCarbon, "GetFrontProcess")
+		frontProcess.pid = mustDlsym(libCarbon, "GetProcessPID")
+	})
+	var psn [2]uint32
+	if err := mainthread.Forward[int16](frontProcess.get, &psn); err != 0 {
+		return 0, fmt.Errorf("GetFrontProcess: OSErr %d", err)
+	}
+	var pid int32
+	if err := mainthread.Forward[int32](frontProcess.pid, &psn, &pid); err != 0 {
+		return 0, fmt.Errorf("GetProcessPID: OSStatus %d", err)
+	}
+	return int(pid), nil
 }
 
 // TestCollectionBehavior returns a window's NSWindowCollectionBehavior.
@@ -1101,7 +1143,7 @@ func TestDockTileImage() []byte {
 		bounds := msgRect(view, sel("bounds"))
 		rep := msgInitRect(view, sel("bitmapImageRepForCachingDisplayInRect:"), bounds)
 		msgInitRectID(view, sel("cacheDisplayInRect:toBitmapImageRep:"), bounds, rep)
-		data = goBytes(send(rep, "representationUsingType:properties:", 4, uintptr(send(class("NSDictionary"), "dictionary"))))
+		data = goBytes(send(rep, "representationUsingType:properties:", 4, uintptr(emptyDictionary())))
 	})
 	return data
 }
@@ -1152,22 +1194,18 @@ func TestFullScreenHidesToolbar(handle uintptr) bool {
 
 var (
 	testInputOnce         sync.Once
-	msgSetMarkedText      func(obj id, sel objc.SEL, text id, selected, replacement nsRange)
-	msgInsertText         func(obj id, sel objc.SEL, text id, replacement nsRange)
 	tisCopyCurrentSource  uintptr
 	tisGetSourceProperty  uintptr
-	cfEqual               uintptr
+	cfEqual               func(a, b uintptr) bool
 	tisPropertySourceType uintptr
 	tisTypeKeyboardLayout uintptr
 )
 
 func loadTestInput() {
 	testInputOnce.Do(func() {
-		purego.RegisterFunc(&msgSetMarkedText, msgSendAddr)
-		purego.RegisterFunc(&msgInsertText, msgSendAddr)
 		tisCopyCurrentSource, _ = purego.Dlsym(libCarbon, "TISCopyCurrentKeyboardInputSource")
 		tisGetSourceProperty, _ = purego.Dlsym(libCarbon, "TISGetInputSourceProperty")
-		cfEqual, _ = purego.Dlsym(libCF, "CFEqual")
+		mainthread.Bind(&cfEqual, libCF, "CFEqual")
 		for _, c := range []struct {
 			name string
 			to   *uintptr
@@ -1179,6 +1217,16 @@ func loadTestInput() {
 	})
 }
 
+// msgSetMarkedText and msgInsertText send the messages of text input,
+// which take ranges, on the main thread (mainthread.Forward).
+func msgSetMarkedText(obj id, s objc.SEL, text id, selected, replacement nsRange) {
+	mainthread.Forward[struct{}](msgSendAddr, obj, s, text, selected, replacement)
+}
+
+func msgInsertText(obj id, s objc.SEL, text id, replacement nsRange) {
+	mainthread.Forward[struct{}](msgSendAddr, obj, s, text, replacement)
+}
+
 // keyboardLayoutSelected reports whether the input source is a keyboard
 // layout, which inserts what keys type, rather than an input method,
 // which composes it.
@@ -1187,14 +1235,13 @@ func keyboardLayoutSelected() bool {
 	if tisCopyCurrentSource == 0 || tisGetSourceProperty == 0 || tisPropertySourceType == 0 || tisTypeKeyboardLayout == 0 {
 		return false
 	}
-	src, _, _ := purego.SyscallN(tisCopyCurrentSource)
+	src := mainthread.Forward[uintptr](tisCopyCurrentSource)
 	if src == 0 {
 		return false
 	}
 	defer cfRelease(src)
-	typ, _, _ := purego.SyscallN(tisGetSourceProperty, src, tisPropertySourceType)
-	eq, _, _ := purego.SyscallN(cfEqual, typ, tisTypeKeyboardLayout)
-	return typ != 0 && byte(eq) != 0
+	typ := mainthread.Forward[uintptr](tisGetSourceProperty, src, tisPropertySourceType)
+	return typ != 0 && cfEqual(typ, tisTypeKeyboardLayout)
 }
 
 // TestClickAndType clicks (x, y) in a window showing native UI and types
@@ -1458,7 +1505,7 @@ func TestDropFilesFrom(handle uintptr, overX, overY, x, y float64, paths []strin
 				func(self id, _ objc.SEL, options uint, view, classes, search id, block uintptr) {}),
 		})
 		testDragInfo = send(send(class("MyGoTestDraggingInfo"), "alloc"), "init")
-		testDragPB = retain(send(class("NSPasteboard"), "pasteboardWithUniqueName"))
+		testDragPB = sendRetained(class("NSPasteboard"), "pasteboardWithUniqueName")
 	})
 	withPool(func() {
 		content := msgRect(send(w.win, "contentView"), sel("frame"))
@@ -1903,11 +1950,11 @@ func TestWindowPixels(handle uintptr) (img *image.RGBA, ok bool) {
 		if err != nil {
 			return // gone from the system
 		}
-		purego.RegisterFunc(&cgWindowListCreateImage, create)
-		purego.RegisterLibFunc(&cgBitmapContextCreate, libCG, "CGBitmapContextCreate")
-		purego.RegisterLibFunc(&cgContextSetInterpolationQuality, libCG, "CGContextSetInterpolationQuality")
-		purego.RegisterLibFunc(&cgContextDrawImage, libCG, "CGContextDrawImage")
-		purego.RegisterLibFunc(&cgContextRelease, libCG, "CGContextRelease")
+		mainthread.BindAddr(&cgWindowListCreateImage, create, "CGWindowListCreateImage")
+		mainthread.Bind(&cgBitmapContextCreate, libCG, "CGBitmapContextCreate")
+		mainthread.Bind(&cgContextSetInterpolationQuality, libCG, "CGContextSetInterpolationQuality")
+		mainthread.Bind(&cgContextDrawImage, libCG, "CGContextDrawImage")
+		mainthread.Bind(&cgContextRelease, libCG, "CGContextRelease")
 	})
 	if cgWindowListCreateImage == nil {
 		return nil, false

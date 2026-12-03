@@ -404,8 +404,9 @@ func (s *state) vector(x, y, dx, dy float32) (float32, float32) {
 	return m.VectorAt(x, y, dx, dy)
 }
 
-// contains tests the actual transformed box, where it takes the pointer
-// (HitTest) and every ancestor's clip, rather than the conservative
+// contains tests the actual transformed box with the room around it that
+// takes the pointer (HitOutset), where it takes the pointer (HitTest) and
+// every ancestor's clip, rather than the conservative
 // rectangles used for accessibility and culling.
 func (rt *engine) contains(s *state, r Rect, x, y float32) bool {
 	return rt.containsScrolled(s, r, x, y, false)
@@ -440,12 +441,13 @@ func (rt *engine) containsScrolled(s *state, r Rect, x, y float32, scrolled bool
 			}
 		}
 	}
-	if !scrolled && !s.reposed && !rt.noHitFilter && r == (Rect{s.x, s.y, s.w, s.h}) {
+	if !scrolled && !s.reposed && !rt.noHitFilter && s.hitOutset == 0 && r == (Rect{s.x, s.y, s.w, s.h}) {
 		// Outside what of its box showed, clipped as commit found it, the
 		// point is in none of it: most of a large tree's elements are
 		// told so at once, without inverting their transforms. The
 		// margin keeps rounding from telling apart what the test below
-		// takes.
+		// takes. An element that takes the pointer beyond its box
+		// (HitOutset) goes to the test below.
 		const m = 0.5
 		if x < s.vx-m || y < s.vy-m || x >= s.vx+s.vw+m || y >= s.vy+s.vh+m {
 			return false
@@ -456,6 +458,9 @@ func (rt *engine) containsScrolled(s *state, r Rect, x, y float32, scrolled bool
 		return false
 	}
 	lx, ly := m.Point(x-sx, y-sy)
+	if d := s.hitOutset; d != 0 {
+		r = Rect{r.X - d, r.Y - d, r.W + 2*d, r.H + 2*d}
+	}
 	if !r.Contains(lx, ly) || s.selfClips && !roundedContains(s.selfClip, uniformRadii(s.selfRadius), lx, ly) ||
 		s.hitFn != nil && !s.hitFn(lx, ly, Rect{s.x, s.y, s.w, s.h}) {
 		return false

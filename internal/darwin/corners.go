@@ -3,6 +3,7 @@
 package darwin
 
 import (
+	"github.com/egoist/mygo/internal/darwin/mainthread"
 	"runtime"
 	"strings"
 
@@ -55,7 +56,7 @@ func cornerWindowClass(cls string) string {
 	}
 	name := "MyGoCorners" + strings.TrimPrefix(cls, "MyGo")
 	classDef(name, cls, nil, nil)
-	class(name).Class().AddMethod(sel("frameViewClassForStyleMask:"), objc.NewIMP(frameViewClassFor(base)), "#24@0:8Q16")
+	class(name).Class().AddMethod(sel("frameViewClassForStyleMask:"), objc.IMP(mainthread.Method(uintptr(objc.NewIMP(frameViewClassFor(base))), true)), "#24@0:8Q16")
 	cornerWindows[cls] = name
 	return name
 }
@@ -69,9 +70,6 @@ var cornerFrames = map[id]id{}
 // float from a callback, but a struct of one double, which the ABI returns
 // in the same register.
 type cgFloatRet struct{ V float64 }
-
-// msgSuperFloat is objc_msgSendSuper for a method that returns a CGFloat.
-var msgSuperFloat func(sup uintptr, sel objc.SEL) float64
 
 // frameViewClassFor is the class method frameViewClassForStyleMask: of the
 // window class whose AppKit class is base ("NSWindow", "NSPanel"): AppKit's
@@ -99,7 +97,7 @@ func cornerFrame(frame id) id {
 	super := goString(send(frame, "description"))
 	name := "MyGoCorners" + super
 	sub := objc.Class(classDef(name, super, nil, nil))
-	sub.AddMethod(sel(selCornerRadii), objc.NewIMP(func(self id, cmd objc.SEL) id {
+	sub.AddMethod(sel(selCornerRadii), objc.IMP(mainthread.Method(uintptr(objc.NewIMP(func(self id, cmd objc.SEL) id {
 		w := frameWindow(self)
 		if w == nil || w.frameRadius <= 0 {
 			return sendSuper(self, name, cmd)
@@ -108,8 +106,8 @@ func cornerFrame(frame id) id {
 			return radii
 		}
 		return sendSuper(self, name, cmd)
-	}), "@16@0:8")
-	sub.AddMethod(sel(selCornerRadius), objc.NewIMP(func(self id, cmd objc.SEL) cgFloatRet {
+	})), true)), "@16@0:8")
+	sub.AddMethod(sel(selCornerRadius), objc.IMP(mainthread.Method(uintptr(objc.NewIMP(func(self id, cmd objc.SEL) cgFloatRet {
 		w := frameWindow(self)
 		if w == nil || w.frameRadius <= 0 {
 			var pin runtime.Pinner
@@ -117,7 +115,7 @@ func cornerFrame(frame id) id {
 			return cgFloatRet{msgSuperFloat(superOf(self, name, &pin), cmd)}
 		}
 		return cgFloatRet{float64(w.frameRadius)}
-	}), "d16@0:8")
+	})), false)), "d16@0:8")
 	cornerFrames[frame] = id(sub)
 	return id(sub)
 }

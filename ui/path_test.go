@@ -6,6 +6,7 @@ import (
 	"image/color"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/internal/raster"
 	"github.com/egoist/mygo/internal/scene"
@@ -728,3 +729,171 @@ func TestResetRemovesTheStrokesStyle(t *testing.T) {
 		}
 	}
 }
+
+// TestTheAtlasLetsGoOfWhatNoFrameDraws grows the mask atlas to its largest
+// for a line 4093 pixels tall and stops drawing the line. The atlas, which
+// nothing fills any more, halves down to what the frames draw and gives
+// its memory back. What stays draws the same, and at rest no frame is
+// painted twice.
+func TestTheAtlasLetsGoOfWhatNoFrameDraws(t *testing.T) {
+	tall := true
+	view := func(c *context) {
+		coreBox(c).Fill().Background(RGB(255, 255, 255)).Draw(func(p *Painter, r Rect) {
+			var small Path
+			small.MoveTo(20, 20).LineTo(200, 40).LineTo(90, 110).Close()
+			p.FillPath(&small, RGB(20, 60, 230))
+			if !tall {
+				return
+			}
+			p.Transform(Translation(1, 0), -1, 0, func() {
+				var line Path
+				line.MoveTo(2, 1).LineTo(2, 2045)
+				p.StrokePath(&line, 2, RGB(20, 60, 230))
+			})
+		})
+	}
+	tt := coreNewTester(view, 400, 300)
+	tt.rt.paths.crowded = 0
+	tt.SetScale(2)
+	atlas := tt.rt.text.MaskAtlas
+	for i := 0; i < 4 && atlas.W < scene.MaxAtlasSize; i++ {
+		tt.rt.paths.crowded = 0
+		tt.Frame()
+	}
+	if atlas.W != scene.MaxAtlasSize {
+		t.Fatalf("the tall line grew the atlas to %d pixels a side", atlas.W)
+	}
+	gen := atlas.Generation()
+	tall = false
+	render := func() string {
+		s := tt.h.last
+		s.Text = scene.TextParams{}
+		var r raster.Renderer
+		r.Render(s)
+		return string(r.Image.RGBA())
+	}
+	tt.Frame()
+	want := render()
+	for range 2 * atlasReviewForTest {
+		tt.Frame()
+	}
+	if atlas.W > 1024 || len(atlas.Pix) != atlas.W*atlas.H {
+		t.Errorf("after the line went, the atlas holds %d pixels a side and %d bytes", atlas.W, len(atlas.Pix))
+	}
+	if atlas.Generation() == gen {
+		t.Error("the atlas changed size in the same generation")
+	}
+	if render() != want {
+		t.Error("what stayed draws differently from the smaller atlas")
+	}
+	size, paints := atlas.W, tt.rt.paints
+	for range 2 * atlasReviewForTest {
+		tt.Frame()
+	}
+	if atlas.W != size || tt.rt.paints != paints+2*atlasReviewForTest {
+		t.Errorf("at rest the atlas went from %d to %d pixels a side in %d paints of %d frames",
+			size, atlas.W, tt.rt.paints-paints, 2*atlasReviewForTest)
+	}
+}
+
+// TestTheLastFrameShrinksTheAtlas stops drawing a tall line and asks for no
+// frame after the one that follows: no later frame will review the atlas,
+// so that one does, painting again and asking for no other.
+func TestTheLastFrameShrinksTheAtlas(t *testing.T) {
+	tall := true
+	tt := coreNewTester(func(c *context) {
+		coreBox(c).Fill().Background(RGB(255, 255, 255)).Draw(func(p *Painter, r Rect) {
+			var small Path
+			small.MoveTo(20, 20).LineTo(200, 40).LineTo(90, 110).Close()
+			p.FillPath(&small, RGB(20, 60, 230))
+			if !tall {
+				return
+			}
+			p.Transform(Translation(1, 0), -1, 0, func() {
+				var line Path
+				line.MoveTo(2, 1).LineTo(2, 2045)
+				p.StrokePath(&line, 2, RGB(20, 60, 230))
+			})
+		})
+	}, 400, 300)
+	tt.SetScale(2)
+	atlas := tt.rt.text.MaskAtlas
+	for range 12 {
+		tt.rt.paths.crowded = 0
+		tt.Frame()
+	}
+	if atlas.W != scene.MaxAtlasSize {
+		t.Fatalf("the tall line grew the atlas to %d pixels a side", atlas.W)
+	}
+	tall = false
+	paints := tt.rt.paints
+	tt.h.requested.Store(false)
+	tt.Frame()
+	if atlas.W > 1024 {
+		t.Errorf("the last frame left %d pixels a side", atlas.W)
+	}
+	if n := tt.rt.paints - paints; n > 2 {
+		t.Errorf("the last frame painted %d times", n)
+	}
+	if tt.h.requested.Load() {
+		t.Error("the last frame asked for another")
+	}
+	paints = tt.rt.paints
+	size := atlas.Generation()
+	tt.Frame()
+	if tt.rt.paints != paints+1 || atlas.Generation() != size {
+		t.Errorf("the frame after it painted %d times, generation %d to %d", tt.rt.paints-paints, size, atlas.Generation())
+	}
+}
+
+// TestAFramePaintedInPartLeavesTheAtlas animates a bar beside what is drawn
+// once. Frames that paint the bar alone draw too little to tell what the
+// atlas holds for: they leave it, and the next frame painted in full, which
+// draws all that shows, shrinks it.
+func TestAFramePaintedInPartLeavesTheAtlas(t *testing.T) {
+	tall := true
+	tt := newRepaintTester(func(c *context) {
+		coreBox(c).Size(100, 20).Draw(func(p *Painter, r Rect) {
+			p.AnimationFrame()
+			p.Fill(Rect{r.X + float32(p.Now().UnixMilli()%50), r.Y, 2, r.H}, RGB(0, 0, 255), 0)
+		})
+		coreBox(c).Size(100, 20).Draw(func(p *Painter, r Rect) {
+			if !tall {
+				return
+			}
+			p.Transform(Translation(1, 0), -1, 0, func() {
+				var line Path
+				line.MoveTo(2, 1).LineTo(2, 2045)
+				p.StrokePath(&line, 2, RGB(20, 60, 230))
+			})
+		})
+	})
+	tt.rt.paths.crowded = 0
+	tt.SetScale(2)
+	atlas := tt.rt.text.MaskAtlas
+	for range atlasReviewForTest {
+		tt.rt.paths.crowded = 0
+		tt.Frame()
+	}
+	if atlas.W != scene.MaxAtlasSize {
+		t.Fatalf("the tall line grew the atlas to %d pixels a side", atlas.W)
+	}
+	tall = false
+	tt.Frame()
+	paints := tt.rt.paints
+	for range 2 * atlasReviewForTest {
+		if built, _ := tt.frame(8 * time.Millisecond); built {
+			t.Fatal("a frame of the bar built the view")
+		}
+	}
+	if tt.rt.paints != paints || atlas.W != scene.MaxAtlasSize {
+		t.Fatalf("frames of the bar painted %d times in full and left %d pixels a side", tt.rt.paints-paints, atlas.W)
+	}
+	tt.Frame()
+	if atlas.W > 1024 {
+		t.Errorf("the frame painted in full left %d pixels a side", atlas.W)
+	}
+}
+
+// atlasReviewForTest is more frames than the atlas waits between reviews.
+const atlasReviewForTest = 121
