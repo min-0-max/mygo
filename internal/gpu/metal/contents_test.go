@@ -51,3 +51,24 @@ func isSurface(o id) bool {
 	c := class("IOSurface")
 	return c != 0 && send(o, "isKindOfClass:", c)&0xff != 0
 }
+
+// TestTheFrameLayerTurnsOffTheActionOfItsContents checks that the layer of
+// the frames shows each frame at once. The layer is no backing layer of a
+// view, so in a window Core Animation gives a change of its contents the
+// implicit action of the property, a crossfade of a quarter of a second
+// that shows the frame before through the next one, unless the layer's
+// actions name the contents with no action.
+func TestTheFrameLayerTurnsOffTheActionOfItsContents(t *testing.T) {
+	r := layerRenderer(t)
+	var action, null id
+	pool(func() {
+		actions := sendMain(r.layer, "actions")
+		if actions != 0 {
+			action = sendMain(actions, "objectForKey:", nsString("contents"))
+		}
+		null = sendMain(class("NSNull"), "null")
+	})
+	if action == 0 || action != null {
+		t.Fatalf("the actions of the frame layer give the contents %#x, want NSNull, which turns the crossfade of a change off", action)
+	}
+}
