@@ -566,6 +566,13 @@ func New(layer uintptr) (r *Renderer, err error) {
 		}
 		sendMain(fl, "setName:", nsString(platform.FrameLayerName))
 		sendMain(fl, "setOpaque:", 0)
+		// The layer is no backing layer of a view, so Core Animation would
+		// give each change of its contents the implicit action of the
+		// property, a crossfade of a quarter of a second that shows the
+		// frame before through the next one; a frame replaces the one
+		// before at once.
+		sendMain(fl, "setActions:", sendMain(class("NSDictionary"), "dictionaryWithObject:forKey:",
+			sendMain(class("NSNull"), "null"), nsString("contents")))
 		sendMain(fl, "setAutoresizingMask:", layerWidthSizable|layerHeightSizable)
 		sendMain(layer, "addSublayer:", fl)
 		r.layer, r.superlayer = fl, layer
