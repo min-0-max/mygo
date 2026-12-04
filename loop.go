@@ -23,8 +23,11 @@ var loop mainLoop
 
 // post schedules fn on the main thread. It reports false when the event
 // loop has already shut down and fn will never run.
-func (l *mainLoop) post(fn func()) bool {
-	sender := closureSender()
+func (l *mainLoop) post(fn func()) bool { return l.postAs(closureSender(), fn) }
+
+// postAs schedules fn on the main thread as post does, with the function
+// that posted it.
+func (l *mainLoop) postAs(sender string, fn func()) bool {
 	l.mu.Lock()
 	if l.closed {
 		l.mu.Unlock()
@@ -95,19 +98,29 @@ func isMainThread() bool { return backend().IsMainThread() }
 // the application has quit.
 func RunOnMain(fn func()) { onMain(fn) }
 
+// RunOnMainFor runs fn as RunOnMain does for the caller of the function
+// that calls it: while the steps are recorded (RecordSteps), the step of fn
+// is named after that caller, so a relay outside the framework, such as the
+// adapter of an interface that posts every closure of its callers, does not
+// give each closure its own name.
+func RunOnMainFor(fn func()) { onMainAs(closureSenderOfCaller, fn) }
+
 // postMain runs fn asynchronously on the main thread.
 func postMain(fn func()) bool { return loop.post(fn) }
 
 // onMain runs fn on the main thread and waits for it to return. It runs fn
 // directly when called on the main thread. After the event loop has shut
 // down fn is dropped.
-func onMain(fn func()) {
+func onMain(fn func()) { onMainAs(closureSender, fn) }
+
+// onMainAs is onMain with the function that names the sender of fn.
+func onMainAs(sender func() string, fn func()) {
 	if isMainThread() {
 		fn()
 		return
 	}
 	done := make(chan struct{})
-	if !loop.post(func() {
+	if !loop.postAs(sender(), func() {
 		defer close(done)
 		fn()
 	}) {
