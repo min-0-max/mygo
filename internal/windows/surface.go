@@ -194,6 +194,13 @@ type surface struct {
 	placed               []platform.WebViewPlacement
 	stacked              []*window
 	webHover, webCapture *window
+
+	// native is the native view of the window, a child window of the
+	// application under the frames (native_view.go), 0 before
+	// NewNativeView, and nativePlaced where the content's last frame
+	// shows the native view elements.
+	native       uintptr
+	nativePlaced []platform.NativeViewPlacement
 }
 
 func registerSurfaceClass() {
@@ -231,6 +238,7 @@ func (s *surface) fit() {
 	var r rect
 	procGetClientRect.Call(s.w.hwnd, uintptr(unsafe.Pointer(&r)))
 	procSetWindowPos.Call(s.hwnd, 0, 0, 0, uintptr(r.Right-r.Left), uintptr(r.Bottom-r.Top), swpNoZOrder|swpNoActivate)
+	s.fitNativeView(r.Right-r.Left, r.Bottom-r.Top)
 }
 
 func (s *surface) dpi() int { return dpiOf(s.w.hwnd) }
@@ -248,8 +256,8 @@ func (s *surface) Native() platform.SurfaceNative {
 
 // viaComposition reports whether the frames show through
 // DirectComposition: in a window without a redirection bitmap, and over
-// web views.
-func (s *surface) viaComposition() bool { return s.w.noRedirect || s.layer != nil }
+// web views or a native view.
+func (s *surface) viaComposition() bool { return s.w.noRedirect || s.layer != nil || s.native != 0 }
 
 // ShowsMaterial reports whether the window shows its material behind the
 // content: it has one, no redirection bitmap to cover it, and DWM draws
