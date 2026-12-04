@@ -21,7 +21,11 @@ func TestClickPageLeavesThePointer(t *testing.T) {
 		return ready == "complete"
 	})
 	var x, y int32
-	mygo.RunOnMain(func() { x, y = linux.TestPointerPosition() })
+	var err error
+	mygo.RunOnMain(func() { x, y, err = linux.TestPointerPosition() })
+	if err != nil {
+		t.Fatal(err)
+	}
 	if !clickPage(w, 100, 50) {
 		t.Fatal("the page was not clicked")
 	}
@@ -30,7 +34,10 @@ func TestClickPageLeavesThePointer(t *testing.T) {
 		return clicked == "true,100,50"
 	})
 	var afterX, afterY int32
-	mygo.RunOnMain(func() { afterX, afterY = linux.TestPointerPosition() })
+	mygo.RunOnMain(func() { afterX, afterY, err = linux.TestPointerPosition() })
+	if err != nil {
+		t.Fatal(err)
+	}
 	if afterX != x || afterY != y {
 		t.Errorf("the pointer moved from %d, %d to %d, %d", x, y, afterX, afterY)
 	}
