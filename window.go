@@ -236,8 +236,11 @@ type WindowOptions struct {
 	// notice or a native view placed with the frame, gets one. On macOS,
 	// while the window's display link does not tick, each frame asked for
 	// draws one display refresh after the last began, or at once when
-	// that passed. Frames the system asks for, as a resize's, draw at
-	// once either way.
+	// that passed. On Linux, where GTK's frame clock does not tick for a
+	// window that is hidden or minimized, each frame asked for draws in
+	// memory one refresh interval of the window's frame clock after the
+	// last began, or at once when that passed. Frames the system asks
+	// for, as a resize's, draw at once either way.
 	DrawWhileOccluded bool
 }
 
