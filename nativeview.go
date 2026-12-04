@@ -55,7 +55,11 @@ var errNativeView = errors.New("mygo: a native view needs a function that places
 // hides it; the keyboard leaves it once place returns. views is valid
 // until place returns.
 //
-// Only macOS has native views: elsewhere it returns
+// On Windows the native view is a child window of the window (an HWND),
+// which the window moves into the surface of its content, at the bottom of
+// its children; the frames then show through DirectComposition over it.
+// The application decides where the windows inside it take the pointer.
+// Only macOS and Windows have native views: elsewhere it returns
 // errors.ErrUnsupported.
 func (w *Window) NewNativeView(view uintptr, place func(views []NativePlacement)) error {
 	if place == nil {
