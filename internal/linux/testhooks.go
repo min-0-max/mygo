@@ -668,13 +668,21 @@ func clickPage(handle uintptr, x, y float64, button uint32) bool {
 }
 
 // TestPointerPosition returns where the seat's pointer is on its screen,
-// in DIPs.
-func TestPointerPosition() (x, y int32) {
+// in DIPs, or an error when GDK has no gdk_device_get_position.
+func TestPointerPosition() (x, y int32, err error) {
+	return pointerPosition("gdk_device_get_position")
+}
+
+// pointerPosition reads the seat's pointer through the GDK function named
+// symbol. A symbol that GDK does not have is an error, so no caller takes
+// 0, 0 for a position.
+func pointerPosition(symbol string) (x, y int32, err error) {
 	var position func(device, screen ptr, x, y *int32)
-	if bind(libGDK, &position, "gdk_device_get_position") {
-		position(gdkSeatGetPointer(gdkDisplayGetDefaultSeat(gdkDisplayGetDefault())), 0, &x, &y)
+	if !bind(libGDK, &position, symbol) {
+		return 0, 0, fmt.Errorf("mygo: missing symbol %s", symbol)
 	}
-	return x, y
+	position(gdkSeatGetPointer(gdkDisplayGetDefaultSeat(gdkDisplayGetDefault())), 0, &x, &y)
+	return x, y, nil
 }
 
 // TestSideButton clicks a mouse's back or forward button (buttons 8 and
