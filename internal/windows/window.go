@@ -1094,6 +1094,11 @@ func (w *window) Show() {
 	if w.showMaximized {
 		w.showMaximized = false
 		procShowWindow.Call(w.hwnd, swShowMaximized)
+	} else if w.parent == nil && w.b.windowShow != nil {
+		// The application decides whether the window takes the
+		// foreground (AppOptions.WindowShow).
+		w.b.windowShow(w.hwnd)
+		return
 	} else {
 		procShowWindow.Call(w.hwnd, swShow)
 	}

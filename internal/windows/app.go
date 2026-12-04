@@ -24,6 +24,9 @@ type Backend struct {
 	h       platform.AppHandler
 	name    string
 	appHwnd uintptr // hidden window receiving app level messages
+	// windowShow is AppOptions.WindowShow.
+	windowShow func(window uintptr)
+
 	running bool
 
 	signaled atomic.Bool
@@ -145,6 +148,7 @@ func (b *Backend) IsMainThread() bool { return currentThreadID() == mainThreadID
 func (b *Backend) Init(h platform.AppHandler, opts platform.AppOptions) error {
 	b.h = h
 	b.name = opts.Name
+	b.windowShow = opts.WindowShow
 	theBackend = b
 	procCoInitializeEx.Call(0, coinitApartmentThreaded)
 	if has(procSetProcessDpiAwarenessContext) {
