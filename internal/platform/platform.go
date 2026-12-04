@@ -186,8 +186,10 @@ type AppOptions struct {
 	NoSelfActivation bool
 	// WindowShow, when set, does what Window.Show does to a window that
 	// shows as any window, in place of making it key and ordering it
-	// front. It receives the NSWindow on the main goroutine. Only
-	// meaningful on macOS.
+	// front. It receives the NSWindow on macOS and the HWND on Windows, on
+	// the main goroutine; on Windows it takes the place of ShowWindow with
+	// SW_SHOW and SetForegroundWindow for a window without a parent that
+	// does not show maximized. Only meaningful on macOS and Windows.
 	WindowShow func(window uintptr)
 	// NoNotificationDelegate keeps the backend from setting the delegate of
 	// the notification center, which the application sets: the backend

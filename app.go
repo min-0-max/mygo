@@ -487,8 +487,10 @@ func (a *Application) SetSelfActivation(on bool) {
 // window, in place of making it key and ordering it front: the application
 // decides where the window goes. It receives the NSWindow on the main
 // goroutine. A child window over its parent, a flyout, a sheet and
-// ShowInactive keep their own order. Call it before Run; other systems
-// ignore it.
+// ShowInactive keep their own order. On Windows it receives the HWND in
+// place of ShowWindow with SW_SHOW and SetForegroundWindow, for a window
+// without a parent that does not show maximized. Call it before Run; other
+// systems ignore it.
 func (a *Application) SetWindowShow(show func(window uintptr)) {
 	a.mu.Lock()
 	a.windowShow = show
