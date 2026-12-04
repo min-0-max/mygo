@@ -715,3 +715,45 @@ func TestFramesWithTheTransactionWithoutAnOpenOne(t *testing.T) {
 		t.Fatalf("took %d drawables for 3 frames, pending %v, %d bound", *taken, r.pending.cb != 0, r.bound)
 	}
 }
+
+// TestAnUndamagedFrameEndsThePresentWithTheTransaction draws a frame that
+// presents with the Core Animation transaction, then one that changes
+// nothing, once that transaction committed. While the layer presents with the
+// transaction, each commit of the application's transactions waits for the
+// render server to answer, frames or none; the frame that changes nothing
+// has the layer present as soon as the GPU has a frame again.
+func TestAnUndamagedFrameEndsThePresentWithTheTransaction(t *testing.T) {
+	if err := load(); err != nil {
+		t.Skip("no Metal:", err)
+	}
+	var layer id
+	pool(func() { layer = sendMain(class("CALayer"), "new") })
+	if layer == 0 {
+		t.Skip("no Core Animation")
+	}
+	defer pool(func() { release(&layer) })
+	r, err := New(uintptr(layer))
+	if err != nil {
+		unavailable(t, err)
+	}
+	defer r.Release()
+	s := &scene.Scene{}
+	s.Reset(64, 32, scene.Color{A: 255})
+	s.Ops = append(s.Ops, scene.Op{Kind: scene.OpFill, Rect: scene.Rect{W: 8, H: 8}, Color: scene.Color{R: 255, A: 255}})
+	if err := r.Render(s); err != nil {
+		t.Fatal(err)
+	}
+	if !r.synced || !(send(r.layer, "presentsWithTransaction")&0xff != 0) {
+		t.Fatal("the first frame did not present with the transaction")
+	}
+	r.pre.wait()
+	if err := r.Render(s); err != nil {
+		t.Fatal(err)
+	}
+	if r.facts.Outcome != gpu.FrameUndamaged {
+		t.Fatalf("the second frame: outcome %v, want undamaged", r.facts.Outcome)
+	}
+	if r.synced || (send(r.layer, "presentsWithTransaction")&0xff != 0) {
+		t.Errorf("after a frame that changed nothing the layer presents with the transaction: synced %v", r.synced)
+	}
+}
