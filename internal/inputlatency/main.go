@@ -16,26 +16,30 @@
 // the window as AppKit's (sendEvent:, scrollWheel:); an event is taken to
 // arrive when it is posted, so the time the main thread was busy counts.
 //
-// The frame showing an event is the next one the main thread presents
-// after handling it: the main thread handles events and builds frames in
-// turn. Its drawable's presented handler gives when it reached the screen
-// (presentedTime). The tool swizzles the presents (the command buffer's
-// presentDrawable:, the drawable's present), -[CAMetalLayer nextDrawable]
-// for the main thread's waits, and the surface view's mygoTick: and
-// updateLayer (internal/darwin) for when frames start, and fails if they
-// are gone.
+// The frame showing an event is the next one the renderer presents after
+// the main thread handled it: the main thread handles events and builds
+// frames in turn. A frame presents by setting its surface as the contents
+// of a layer (internal/gpu/metal), which the transaction of the main
+// thread commits at the end of the run loop's pass; the first display
+// refresh after that commit is the earliest that can show it. A layer's
+// contents carry no time at which the screen showed them, so the tool
+// counts to that refresh, the time of which it takes from the surface
+// view's display link. It hears the presents through the renderer
+// (metal.TestPresenting), the commits through an observer of the main run
+// loop that runs right after Core Animation's, and the surface view's
+// mygoTick: and updateLayer (internal/darwin) for when frames start, and
+// fails if they are gone.
 //
 // Each run prints the latency's mean and percentiles in milliseconds, and
 // the means of what it is made of: waiting for the main thread (queue),
 // handling the event (handle), from then to the frame's present (waiting
 // for the display link's next tick, or the end of the run loop's pass
-// after a pause, building and painting, waiting for a drawable), and from
-// the present to the screen (the GPU, the window server's composite and
-// the display). And of the frames: how long the main thread waited for
-// drawables a frame, and how often more than 4 ms; what share of the
-// refreshes showed a new frame (all of them for -mode anim, an animation
-// with no input, but for frames not drawn in time); and what share of the
-// frames presented never showed, replaced by the next. The summary gives the median of the runs' figures: a run
+// after a pause, building and painting), from the present to the commit,
+// and from the commit to the refresh after it. And of the frames: what
+// share of the refreshes showed a new frame (all of them for -mode anim,
+// an animation with no input, but for frames not drawn in time); and what
+// share of the frames presented never showed, replaced by the next before
+// the refresh after their commit. The summary gives the median of the runs' figures: a run
 // keeps the state the window server settles in, which changes from run
 // to run, so compare medians of several runs, alternating builds.
 package main
@@ -95,25 +99,24 @@ func main() {
 
 // figures are a run's, in milliseconds but for refresh (Hz) and events.
 type figures struct {
-	refresh, events                    float64
-	mean, p50, p90, p99                float64
-	queue, handle, toPresent, toScreen float64 // means
-	// The frames': the main thread's wait for drawables a frame, the
-	// percent of frames it waited over 4 ms, the percent of refreshes
-	// showing a new frame, and of frames presented and never shown.
-	mainWait, blocked, newFrames, notShown float64
+	refresh, events                               float64
+	mean, p50, p90, p99                           float64
+	queue, handle, toPresent, toCommit, toRefresh float64 // means
+	// The frames': the percent of refreshes showing a new frame, and of
+	// frames presented and never shown.
+	newFrames, notShown float64
 }
 
-var figureNames = []string{"refresh", "events", "mean", "p50", "p90", "p99", "queue", "handle", "toPresent", "toScreen", "mainWait", "blocked", "newFrames", "notShown"}
+var figureNames = []string{"refresh", "events", "mean", "p50", "p90", "p99", "queue", "handle", "toPresent", "toCommit", "toRefresh", "newFrames", "notShown"}
 
 func (f *figures) values() []*float64 {
-	return []*float64{&f.refresh, &f.events, &f.mean, &f.p50, &f.p90, &f.p99, &f.queue, &f.handle, &f.toPresent, &f.toScreen,
-		&f.mainWait, &f.blocked, &f.newFrames, &f.notShown}
+	return []*float64{&f.refresh, &f.events, &f.mean, &f.p50, &f.p90, &f.p99, &f.queue, &f.handle, &f.toPresent, &f.toCommit,
+		&f.toRefresh, &f.newFrames, &f.notShown}
 }
 
 func (f figures) String() string {
-	return fmt.Sprintf("mean %5.1f  p50 %5.1f  p90 %5.1f  p99 %5.1f ms | queue %3.1f  handle %3.1f  to present %4.1f  to screen %4.1f | main waits %4.2f ms a frame, %4.1f%% over 4 ms | %5.1f%% of refreshes new, %3.1f%% not shown | %.0f Hz, %.0f events",
-		f.mean, f.p50, f.p90, f.p99, f.queue, f.handle, f.toPresent, f.toScreen, f.mainWait, f.blocked, f.newFrames, f.notShown, f.refresh, f.events)
+	return fmt.Sprintf("mean %5.1f  p50 %5.1f  p90 %5.1f  p99 %5.1f ms | queue %3.1f  handle %3.1f  to present %4.1f  to commit %4.1f  to refresh %4.1f | %5.1f%% of refreshes new, %3.1f%% not shown | %.0f Hz, %.0f events",
+		f.mean, f.p50, f.p90, f.p99, f.queue, f.handle, f.toPresent, f.toCommit, f.toRefresh, f.newFrames, f.notShown, f.refresh, f.events)
 }
 
 // line is how a run hands its figures to the parent process.

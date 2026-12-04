@@ -1,6 +1,6 @@
 //go:build darwin
 
-// Package metal draws scenes with Metal into a CAMetalLayer, called through
+// Package metal draws scenes with Metal into IOSurfaces that a layer shows, called through
 // the Objective-C runtime with purego like the rest of the macOS backend
 // (no cgo). Every op of a scene is an instanced quad drawn by one shader
 // (shader.metal, compiled ahead of time into shaderlib.go), from the
@@ -131,7 +131,7 @@ var (
 
 	dispatchDataCreate, dispatchRelease uintptr
 
-	// Timers that trim the drawables of renderers drawing nothing for a
+	// Timers that trim the surfaces of renderers drawing nothing for a
 	// while (see trim), by the handle in their info.
 	cfAbsoluteTimeGetCurrent      func() float64
 	cfRunLoopTimerCreate          func(alloc uintptr, fireDate, interval float64, flags uint64, order int, callout uintptr, ctx *cfTimerContext) uintptr
@@ -164,7 +164,8 @@ func load() error {
 		}
 		objcLib := lib("/usr/lib/libobjc.A.dylib")
 		metalLib := lib("/System/Library/Frameworks/Metal.framework/Metal")
-		lib("/System/Library/Frameworks/QuartzCore.framework/QuartzCore") // CAMetalLayer
+		lib("/System/Library/Frameworks/QuartzCore.framework/QuartzCore") // CALayer
+		ioSurface := lib("/System/Library/Frameworks/IOSurface.framework/IOSurface")
 		cg := lib("/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics")
 		if errLoad != nil {
 			return
@@ -184,6 +185,19 @@ func load() error {
 		name := sym(cg, "kCGColorSpaceSRGB")
 		extendedName := sym(cg, "kCGColorSpaceExtendedSRGB")
 		colorSpace := sym(cg, "CGColorSpaceCreateWithName")
+		propertyList := sym(cg, "CGColorSpaceCopyPropertyList")
+		keys := [...]struct {
+			to   *id
+			name string
+		}{
+			{&surfaceWidth, "kIOSurfaceWidth"}, {&surfaceHeight, "kIOSurfaceHeight"},
+			{&surfaceBytesPerElement, "kIOSurfaceBytesPerElement"}, {&surfacePixelFormat, "kIOSurfacePixelFormat"},
+			{&surfaceColorSpace, "kIOSurfaceColorSpace"},
+		}
+		var keyAddrs [len(keys)]uintptr
+		for i, k := range keys {
+			keyAddrs[i] = sym(ioSurface, k.name)
+		}
 		system := lib("/usr/lib/libSystem.B.dylib")
 		cf := lib("/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation")
 		if errLoad != nil {
@@ -227,6 +241,14 @@ func load() error {
 		selDraw = sel("drawPrimitives:vertexStart:vertexCount:instanceCount:baseInstance:")
 		srgb, _, _ = purego.SyscallN(colorSpace, *(*uintptr)(ptr(name)))
 		extendedSRGB, _, _ = purego.SyscallN(colorSpace, *(*uintptr)(ptr(extendedName)))
+		srgbList, _, _ = purego.SyscallN(propertyList, srgb)
+		extendedSRGBList, _, _ = purego.SyscallN(propertyList, extendedSRGB)
+		for i, k := range keys {
+			*k.to = *(*id)(ptr(keyAddrs[i]))
+		}
+		if srgbList == 0 || extendedSRGBList == 0 {
+			errLoad = errors.New("metal: no property list of the sRGB color spaces")
+		}
 	})
 	return errLoad
 }
@@ -428,7 +450,8 @@ type formatState struct {
 	effects map[*scene.Effect]*effectPipe
 }
 
-// Renderer draws scenes into a CAMetalLayer it adds to a view's layer.
+// Renderer draws scenes into IOSurfaces that a layer it adds to a view's
+// layer shows (present.go).
 type Renderer struct {
 	// facts is what came of the last frame given to render; reportClock,
 	// reportCommit and reportComplete report it, the commits outside a
@@ -458,36 +481,20 @@ type Renderer struct {
 	formats [2]formatState
 	cur     *formatState
 	// wide tells that frames show the colors of scenes outside the sRGB
-	// gamut, and layerWide that the layer's drawables hold them; wideErr
+	// gamut, and layerWide that the frames' surfaces hold them; wideErr
 	// is why they cannot.
 	wide, layerWide bool
 	wideErr         error
-	// layer is the CAMetalLayer in superlayer, the view's.
+	// layer is the layer in superlayer, the view's, that shows the frames.
 	layer, superlayer id
 	w, h              int
 	bounds            cgRect
 	scale             float64
 
-	// synced tells that the layer presents with the Core Animation
-	// transaction. pre fetches the drawables of frames following each
-	// other, and pending is a frame waiting for its drawable (present.go).
-	synced bool
-	// refreshRate returns the display's refresh rate (SetRefreshRate).
-	refreshRate func() float64
-	pre         presenter
-	pending     pendingFrame
-	// post runs a function on the main thread (SetPost), fetched has the
-	// presenter's thread draw pending through it (finish), and wake is what
-	// Ready was given while a frame was pending.
-	post    func(func())
-	fetched func()
-	finish  func()
-	wake    func()
-	// transaction tells that the application keeps a transaction open
-	// (SetTransaction), and bound counts the drawables that frames
-	// presented with it meanwhile (held, present.go).
-	transaction bool
-	bound       int
+	// surfaces are those the frames draw into, and shown the IOSurface of
+	// the one the layer shows (present.go).
+	surfaces []*frameSurface
+	shown    id
 
 	mask   texture
 	color  texture
@@ -515,7 +522,7 @@ type Renderer struct {
 	checked     bool
 
 	// lastRender is when the last frame drew; trimTimer trims the
-	// drawables once none has for a while, armed until it fires, and
+	// surfaces once none has for a while, armed until it fires, and
 	// trimmed is whether it did.
 	lastRender         time.Time
 	trimTimer          uintptr
@@ -523,7 +530,7 @@ type Renderer struct {
 	trimArmed, trimmed bool
 
 	// diff finds what changed since the last frame drawn, and ages what
-	// changed since each drawable was (see gpu.Ages); redrew is how much
+	// changed since each surface was (see gpu.Ages); redrew is how much
 	// of the last frame was drawn, for FrameInfo: none of it when its
 	// scene was the last one's, part (part) or all of it.
 	diff   scene.Differ
@@ -538,8 +545,8 @@ type Renderer struct {
 	drawState
 }
 
-// New creates a renderer drawing into a CAMetalLayer that it adds to
-// layer, the layer of a view, and sizes as it.
+// New creates a renderer drawing into IOSurfaces that a layer it adds to
+// layer, the layer of a view, shows, sized as it.
 func New(layer uintptr) (r *Renderer, err error) {
 	if layer == 0 {
 		return nil, errors.New("metal: no layer")
@@ -548,41 +555,26 @@ func New(layer uintptr) (r *Renderer, err error) {
 		return nil, err
 	}
 	pool(func() {
-		if class("CAMetalLayer") == 0 {
-			err = errors.New("metal: no CAMetalLayer")
+		if class("IOSurface") == 0 {
+			err = errors.New("metal: no IOSurface")
 			return
 		}
-		ml := sendMain(sendMain(class("CAMetalLayer"), "alloc"), "init")
-		if err = need(ml, "CAMetalLayer", "setDevice:", "setPixelFormat:", "setFramebufferOnly:", "setPresentsWithTransaction:",
-			"setColorspace:", "setDrawableSize:", "setContentsScale:", "setFrame:", "setAutoresizingMask:", "nextDrawable"); err != nil {
-			release(&ml)
+		fl := sendMain(sendMain(class("CALayer"), "alloc"), "init")
+		if err = need(fl, "CALayer", "setContents:", "setContentsScale:", "setFrame:", "setAutoresizingMask:"); err != nil {
+			release(&fl)
 			return
 		}
-		sendMain(ml, "setDevice:", r.device)
-		sendMain(ml, "setPixelFormat:", pixelFormatBGRA8Unorm)
-		// Effects read their backdrops from the drawable, which their
-		// passes sample then.
-		sendMain(ml, "setFramebufferOnly:", 0)
-		// Three drawables: one the display shows, one a frame just
-		// presented, and one free for the frame after it. With two, a frame
-		// that comes right after two others, as the first frame of a drag
-		// after the frames of a window becoming key, waits for the display
-		// to let go of one, most of a refresh or more, on the main thread.
-		// A third costs the memory of one drawable while frames come; the
-		// idle trim frees the drawables by their size.
-		if respondsTo(ml, "setMaximumDrawableCount:") {
-			sendMain(ml, "setMaximumDrawableCount:", layerDrawables)
-		}
-		// The first frame shows with the window's other changes; render
-		// decides for each frame.
-		sendMain(ml, "setPresentsWithTransaction:", 1)
-		r.synced = true
-		sendMain(ml, "setColorspace:", srgb)
-		sendMain(ml, "setOpaque:", 0)
-		sendMain(ml, "setAutoresizingMask:", layerWidthSizable|layerHeightSizable)
-		sendMain(layer, "addSublayer:", ml)
-		r.layer, r.superlayer = ml, layer
+		sendMain(fl, "setName:", nsString(platform.FrameLayerName))
+		sendMain(fl, "setOpaque:", 0)
+		sendMain(fl, "setAutoresizingMask:", layerWidthSizable|layerHeightSizable)
+		sendMain(layer, "addSublayer:", fl)
+		r.layer, r.superlayer = fl, layer
 	})
+	if err == nil {
+		renderersMu.Lock()
+		renderers[r.layer] = r
+		renderersMu.Unlock()
+	}
 	if err != nil {
 		r.Release()
 		return nil, err
@@ -709,10 +701,10 @@ func (r *Renderer) makePipelines(f *formatState) (err error) {
 }
 
 // SetWide has the frames drawn from now on show the colors of scenes
-// outside the sRGB gamut (scene.Scene.Wide), into drawables of RGBA16Float
+// outside the sRGB gamut (scene.Scene.Wide), into surfaces of RGBA16Float
 // in the extended sRGB color space, which keeps components beyond 0 to 1
 // and which the system shows in the display's gamut, or their nearest sRGB
-// colors, into drawables of BGRA8, as without; and reports whether they
+// colors, into surfaces of BGRA8, as without; and reports whether they
 // do. The pipelines drawing the wide colors are made the first time.
 func (r *Renderer) SetWide(on bool) bool {
 	f := &r.formats[1]
@@ -729,23 +721,13 @@ func (r *Renderer) SetWide(on bool) bool {
 	return r.wide
 }
 
-// setLayerWide has the layer's drawables hold the colors outside the sRGB
-// gamut, or not, and reports whether that changed: the system makes
-// others, which hold no frame drawn in memory.
+// setLayerWide has the frames' surfaces hold the colors outside the sRGB
+// gamut, or not, and reports whether that changed: the frames draw into
+// other surfaces, which hold no frame drawn.
 func (r *Renderer) setLayerWide(on bool) (changed bool) {
 	if r.layerWide == on || r.layer == 0 {
 		return false
 	}
-	format, space := uintptr(pixelFormatBGRA8Unorm), srgb
-	if on {
-		format, space = pixelFormatRGBA16Float, extendedSRGB
-	}
-	tx := class("CATransaction")
-	sendMain(tx, "begin")
-	sendMain(tx, "setDisableActions:", 1)
-	sendMain(r.layer, "setPixelFormat:", format)
-	sendMain(r.layer, "setColorspace:", space)
-	sendMain(tx, "commit")
 	r.layerWide = on
 	return true
 }
@@ -1056,8 +1038,7 @@ func (r *Renderer) imageTexture(img *scene.Image) uintptr {
 // every canvas's instance buffer, so CPU encoding can overlap GPU drawing.
 // A slot is reused only after its previous frame completes; in-place atlas
 // and image updates wait for all slots. Two slots bound the extra queueing
-// when the GPU is slower than the display. Native presentation can still
-// wait for a drawable, independently of these buffers.
+// when the GPU is slower than the display.
 const ringSize = 2
 
 // waitSlot waits for the GPU to finish the frame that last used the slot's
@@ -1128,7 +1109,7 @@ func (r *Renderer) prepare(s *scene.Scene) (cb id, built *scene.Scene, err error
 	r.blurPassed = false
 	cb = send(r.queue, "commandBuffer")
 	if !r.checked {
-		if err := need(cb, "command buffer", "renderCommandEncoderWithDescriptor:", "commit", "presentDrawable:", "waitUntilScheduled", "waitUntilCompleted", "status", "blitCommandEncoder"); err != nil {
+		if err := need(cb, "command buffer", "renderCommandEncoderWithDescriptor:", "commit", "waitUntilScheduled", "waitUntilCompleted", "status", "blitCommandEncoder"); err != nil {
 			return 0, nil, err
 		}
 	}
@@ -1727,39 +1708,6 @@ func (r *Renderer) fitBackdrop(b *gpu.Builder) error {
 	return nil
 }
 
-// HoldFrames has the window hold its frames, or stop (the window's
-// HoldFrames). While it does, the layer stays at the size of the last
-// frame, at the top left of its superlayer, as that resizes, rather than
-// scale the frame to it: the next frame gives it the new size (fit). A
-// frame waiting for its drawable goes: it would present while the window
-// holds its frames.
-func (r *Renderer) HoldFrames(hold bool) {
-	pool(func() {
-		mask := uintptr(layerWidthSizable | layerHeightSizable)
-		if hold {
-			r.dropPending()
-			// The margin that grows is the one away from the top left,
-			// whichever way the superlayer's y goes.
-			mask = layerMaxXMargin | layerMinYMargin
-			if byte(sendMain(r.superlayer, "isGeometryFlipped")) != 0 {
-				mask = layerMaxXMargin | layerMaxYMargin
-			}
-		}
-		sendMain(r.layer, "setAutoresizingMask:", mask)
-	})
-}
-
-// Ready reports whether a frame following the last one can draw at once,
-// as none waits for its drawable (present.go); otherwise wake runs, on the
-// main thread, once it has.
-func (r *Renderer) Ready(wake func()) bool {
-	if r.pending.cb == 0 {
-		return true
-	}
-	r.wake = wake
-	return false
-}
-
 func or(a, b id) id {
 	if a != 0 {
 		return a
@@ -1775,16 +1723,13 @@ func (r *Renderer) Render(s *scene.Scene) error {
 	return r.RenderNotice(s, func(platform.Presentation, error) {}, func() {})
 }
 
-// RenderNotice draws s into the layer and presents it, as Render does, and
-// gives done what came of the frame, once, on the main thread: Presented
-// once its drawable's present ran, inside Core Animation's transaction for
-// a frame presenting with it, else why it presented nothing, with the
-// error of a frame that failed (platform.PresentFailed). done runs before
-// RenderNotice returns, or, for a frame waiting for its drawable
-// (present.go), once it drew into it. Such a frame dropped, as the
-// renderer trims its drawables or is let go, calls again instead, for the
-// frame drawn after it, which shows what it would have, to answer it.
-// When RenderNotice returns an error, neither has run and neither does.
+// RenderNotice draws s into the layer and shows it, as Render does, and
+// gives done what came of the frame, once, on the main thread, before
+// RenderNotice returns: Presented once its surface was set as the layer's
+// contents, inside the Core Animation transaction open, else why it showed
+// nothing, with the error of a frame that failed (platform.PresentFailed).
+// again is never called: no frame waits to be drawn after another. When
+// RenderNotice returns an error, neither has run and neither does.
 func (r *Renderer) RenderNotice(s *scene.Scene, done func(platform.Presentation, error), again func()) (err error) {
 	switch {
 	case r.layer == 0:
@@ -1810,27 +1755,6 @@ func (r *Renderer) render(s *scene.Scene, done func(platform.Presentation, error
 		// pixels a DIP, not more a point.
 		scale /= float64(s.Zoom)
 	}
-	changes := r.layerChanges(s, scale)
-	// carried tells that this frame shows what a frame dropped for it would
-	// have, which presented with the transaction.
-	carried := false
-	if r.pending.cb != 0 {
-		// A frame not paced by the display, as a resize's, draws after
-		// the one waiting for its drawable, which fetches none for it
-		// when it takes its own. While an open transaction holds the
-		// drawables, the one waiting goes, and this frame, which shows
-		// what it would have, waits in its place.
-		if r.held() {
-			carried = r.pending.sync
-			r.dropPending()
-		} else if err := r.finishPending(!changes && !s.Transact); err != nil {
-			return err
-		}
-	}
-	if changes {
-		// No drawable is being fetched while the layer changes.
-		r.pre.wait()
-	}
 	r.cur = &r.formats[0]
 	if r.wide {
 		r.cur = &r.formats[1]
@@ -1838,17 +1762,12 @@ func (r *Renderer) render(s *scene.Scene, done func(platform.Presentation, error
 	changed := r.setLayerWide(r.wide)
 	changed = r.fit(s.Width, s.Height, scale) || changed
 	// A frame changing the layer, or moving the views under its holes,
-	// presents with the Core Animation transaction, so that they show
-	// together, as during a live resize. Others present as soon as the
-	// GPU has them, sparing a commit of the transaction for each.
-	sync := changed || s.Transact || carried
-	if sync {
-		// A drawable fetched before the layer changed, or to present
-		// on its own, is not this frame's.
-		r.pre.drain()
-	}
+	// shows with the Core Animation transaction, as during a live resize;
+	// every frame sets its surface in the transaction open, so this only
+	// tells the frame's facts.
+	sync := changed || s.Transact
 	// What changed since the last frame drawn: a frame that changed
-	// nothing draws nothing, and needs no drawable.
+	// nothing draws nothing, and needs no surface.
 	if changed {
 		r.forgetFrames()
 	}
@@ -1856,53 +1775,26 @@ func (r *Renderer) render(s *scene.Scene, done func(platform.Presentation, error
 	damage, known := r.diff.Diff(s)
 	r.facts.Damage = gpu.DamageArea(damage, known, s.Width, s.Height)
 	if known && len(damage) == 0 && !sync {
-		// While the layer presents with the transaction, each commit of
-		// the application's transactions waits for the render server to
-		// answer, with a frame or none. A frame presented with the
-		// transaction was committed with it before this pass, unless an
-		// open transaction still holds its drawable, so the layer presents
-		// as soon as the GPU has a frame again.
-		if r.bound == 0 && !r.transaction {
-			r.presentWith(false)
-		}
 		r.redrew = redrewNothing
 		r.facts.Outcome = gpu.FrameUndamaged
 		done(platform.PresentNoDamage, nil)
 		return nil
 	}
-	if !sync && r.fetched != nil && !r.pre.ready(r.fetched) {
-		// The next drawable is being fetched: the frame is built now and
-		// drawn into it once the presenter has it.
-		r.facts.Outcome = gpu.FrameStashed
-		return r.stash(s, damage, known, sync, done, again)
-	}
-	if r.held() {
-		// No drawable can come before the open transaction commits: the
-		// frame is built now and drawn then (SetTransaction).
-		r.facts.Outcome = gpu.FrameStashed
-		return r.stash(s, damage, known, sync, done, again)
-	}
-	var drawable id
+	var surface *frameSurface
 	cb, err := r.drawFrame(s, damage, known, func() id {
-		r.presentWith(sync)
 		waited := r.reportNow()
-		if !sync {
-			drawable = r.prefetched()
-		}
-		if drawable == 0 {
-			drawable = frameDrawable(r.layer)
-		}
+		surface = r.surface(s.Width, s.Height, r.layerWide)
 		r.facts.DrawableWait = r.reportNow() - waited
-		if drawable == 0 {
+		if surface == nil {
 			return 0
 		}
-		return send(drawable, "texture")
+		return surface.tex
 	})
 	if err != nil {
 		return err
 	}
-	if drawable == 0 {
-		// None came within a second: the frame is skipped, its canvases
+	if surface == nil {
+		// The system made no surface: the frame is skipped, its canvases
 		// drawn.
 		r.facts.Committed = r.commit(cb)
 		r.facts.Outcome, r.facts.CommandBuffer = gpu.FrameSkipped, true
@@ -1911,38 +1803,25 @@ func (r *Renderer) render(s *scene.Scene, done func(platform.Presentation, error
 		return nil
 	}
 	r.facts.CommandBuffer = true
+	r.facts.Outcome = gpu.FrameImmediate
 	if sync {
 		r.facts.Outcome = gpu.FrameTransaction
-		r.facts.Committed = r.commit(cb)
-		send(cb, "waitUntilScheduled")
-		r.presenting(drawable)
-		r.facts.Request = r.reportNow()
-		// The drawable stays bound to the transaction until it commits.
-		r.bind()
-		sendMain(drawable, "present")
-	} else {
-		r.facts.Outcome = gpu.FrameImmediate
-		r.presenting(drawable)
-		r.facts.Request = r.reportNow()
-		send(cb, "presentDrawable:", drawable)
-		r.facts.Committed = r.commit(cb)
-		// The next frame's drawable, while this one is shown, when frames
-		// follow each other. For a frame alone, the display still shows the
-		// last and the GPU has this one, so the system would make a third
-		// drawable, whose memory stays until the window idles (trim). The
-		// next frame takes one itself; with two in use, one is free for it.
-		if r.follows(time.Since(r.lastRender)) {
-			r.pre.start(r.layer)
-		}
 	}
+	r.facts.Committed = r.commit(cb)
+	// The render server reads the surface after the GPU ran what was
+	// scheduled before (frameSurface).
+	send(cb, "waitUntilScheduled")
+	r.presenting(surface.io, sync)
+	r.facts.Request = r.reportNow()
+	r.show(surface)
 	r.track(cb)
 	r.lastRender = time.Now()
 	r.armTrim()
 	if r.frame%120 == 0 {
 		r.sweep()
 	}
-	// The transaction a frame presented with is still open: what the
-	// notice changes shows with the frame.
+	// The transaction the frame's surface was set in is still open: what
+	// the notice changes shows with the frame.
 	done(platform.Presented, nil)
 	return nil
 }
@@ -1995,32 +1874,19 @@ func (r *Renderer) commitOutside(cb id, kind gpu.CommitKind) {
 // commitOffscreen commits cb, an offscreen canvas, and reports the commit.
 func (r *Renderer) commitOffscreen(cb id) { r.commitOutside(cb, gpu.CommitOffscreen) }
 
-// TestPresenting, when set, is called with the layer and the drawable of
-// each frame before the frame requests the drawable's presentation, on
-// the thread that draws the frame. The tests of internal/e2e set it.
-var TestPresenting func(layer, drawable uintptr)
+// TestPresenting, when set, is called with the layer and the IOSurface of
+// each frame before the frame sets it as the layer's contents, and whether
+// the frame shows with the transaction (it changes the layer or moves the
+// views under its holes), on the thread that draws the frame. The tests of
+// internal/e2e set it.
+var TestPresenting func(layer, surface uintptr, transact bool)
 
-// presenting calls TestPresenting with the drawable that a frame of r
-// presents.
-func (r *Renderer) presenting(drawable id) {
+// presenting calls TestPresenting with the surface that a frame of r
+// shows.
+func (r *Renderer) presenting(surface id, transact bool) {
 	if TestPresenting != nil {
-		TestPresenting(r.layer, drawable)
+		TestPresenting(r.layer, surface, transact)
 	}
-}
-
-// prefetched returns the drawable the presenter fetched, autoreleased, or
-// 0 when it has none of the layer's size.
-func (r *Renderer) prefetched() id {
-	d := r.pre.take()
-	if d == 0 {
-		return 0
-	}
-	t := send(d, "texture")
-	if int(send(t, "width")) != r.w || int(send(t, "height")) != r.h {
-		byReceiver(d, "release")
-		return 0
-	}
-	return byReceiver(d, "autorelease")
 }
 
 // drawFrame encodes the frame s, which changed damage since the last frame
@@ -2055,9 +1921,9 @@ func (r *Renderer) pipelineDamage(damage []image.Rectangle, known bool) []image.
 	return r.pipelines.Damage(&r.b, func(i int) uint64 { return uint64(r.drawState.pipes[i]) }, &r.diff, damage, known)
 }
 
-// partOf returns the part of the frame s to draw into the drawable's
+// partOf returns the part of the frame s to draw into the surface's
 // texture tex, or nil to draw it whole: what changed since tex was drawn
-// (r.ages), the drawables showing in turn, and the backdrops of the
+// (r.ages), the surfaces showing in turn, and the backdrops of the
 // effects that meets.
 func (r *Renderer) partOf(s *scene.Scene, tex id) *gpu.Part {
 	return r.partIn(s.Width, s.Height, tex, func(d []image.Rectangle) []image.Rectangle { return r.diff.AddBackdrops(s, d) })
@@ -2068,7 +1934,7 @@ func (r *Renderer) partOf(s *scene.Scene, tex id) *gpu.Part {
 func (r *Renderer) partIn(w, h int, tex id, backdrops func([]image.Rectangle) []image.Rectangle) *gpu.Part {
 	if !r.ages.Has(tex) {
 		// Held until forgotten, so that no other texture takes its
-		// place: Core Animation makes drawables anew as it likes.
+		// place: the renderer makes surfaces anew as their size changes.
 		send(tex, "retain")
 	}
 	since, ok := r.ages.Take(tex)
@@ -2095,14 +1961,14 @@ const (
 // noPartial draws every frame whole, for measurements that compare.
 var noPartial = os.Getenv("MYGO_PARTIAL") == "0"
 
-// forgetFrames forgets the frames drawn, as the drawables holding them go,
+// forgetFrames forgets the frames drawn, as the surfaces holding them go,
 // or might: the next draws whole.
 func (r *Renderer) forgetFrames() {
 	r.ages.Reset()
 	r.diff.Invalidate()
 }
 
-// fit sizes the layer and its drawables for frames of w×h pixels at
+// fit sizes the layer for frames of w×h pixels at
 // scale, and as its view, and reports whether they changed.
 func (r *Renderer) fit(w, h int, scale float64) (changed bool) {
 	bounds := layerBounds(r.superlayer)
@@ -2115,7 +1981,6 @@ func (r *Renderer) fit(w, h int, scale float64) (changed bool) {
 	sendMain(tx, "setDisableActions:", 1)
 	mainthread.Forward[struct{}](msgSend, r.layer, sel("setFrame:"), bounds)
 	mainthread.Forward[struct{}](msgSend, r.layer, sel("setContentsScale:"), scale)
-	mainthread.Forward[struct{}](msgSend, r.layer, sel("setDrawableSize:"), cgSize{float64(w), float64(h)})
 	sendMain(tx, "commit")
 	r.w, r.h, r.scale, r.bounds, r.trimmed = w, h, scale, bounds, false
 	return true
@@ -2165,7 +2030,7 @@ type HeldTexture struct {
 
 // heldTextures returns the textures releaseTextures frees, and the empty
 // texture bound where there is none: what a window's frames hold on the
-// GPU besides its drawables.
+// GPU besides its surfaces.
 func (r *Renderer) heldTextures() []HeldTexture {
 	var held []HeldTexture
 	add := func(name string, t id) {
@@ -2221,11 +2086,32 @@ func (r *Renderer) heldBuffers() []HeldTexture {
 	return held
 }
 
-// trimAfter is how long a window draws nothing before its spare drawables
+// renderers are the renderers by the layer that shows their frames, for
+// TestTrimmed.
+var (
+	renderersMu sync.Mutex
+	renderers   = map[id]*Renderer{}
+)
+
+// TestTrimmed reports whether the renderer whose frames layer shows gave
+// back what its frames hold, as it does once its window has drawn nothing
+// for a while (trim), and whether a renderer shows its frames in layer.
+// The tests of internal/e2e call it on the main thread.
+func TestTrimmed(layer uintptr) (trimmed, ok bool) {
+	renderersMu.Lock()
+	r := renderers[id(layer)]
+	renderersMu.Unlock()
+	if r == nil {
+		return false, false
+	}
+	return r.trimmed, true
+}
+
+// trimAfter is how long a window draws nothing before its spare surfaces
 // go: about when the Metal driver frees its own memory of frames.
 const trimAfter = 2 * time.Second
 
-// armTrim has the renderer's timer trim the drawables once it draws
+// armTrim has the renderer's timer trim the surfaces once it draws
 // nothing for trimAfter.
 func (r *Renderer) armTrim() {
 	if r.trimArmed {
@@ -2248,7 +2134,7 @@ func (r *Renderer) armTrim() {
 	r.trimArmed = true
 }
 
-// trimIfIdle trims the drawables if the window drew nothing for trimAfter,
+// trimIfIdle trims the surfaces if the window drew nothing for trimAfter,
 // and waits for that time otherwise.
 func (r *Renderer) trimIfIdle() {
 	if wait := trimAfter - time.Since(r.lastRender); wait > 0 {
@@ -2260,15 +2146,13 @@ func (r *Renderer) trimIfIdle() {
 	r.trim()
 }
 
-// trim gives back the drawables the layer does not show. Shrinking them
-// frees those, and Core Animation keeps showing the last frame; the next
-// makes them again at full size.
+// trim gives back the surfaces the layer does not show, and what the
+// frames hold on the GPU; the layer keeps showing the last frame, and the
+// next makes them again.
 func (r *Renderer) trim() {
 	if r.layer == 0 || r.trimmed {
 		return
 	}
-	pool(r.dropPending)
-	r.pre.drain()
 	pool(func() {
 		r.waitLast()
 		r.releaseTextures()
@@ -2276,11 +2160,7 @@ func (r *Renderer) trim() {
 		release(&r.queue)
 		r.ages.Reset()
 		r.diff.Release()
-		tx := class("CATransaction")
-		sendMain(tx, "begin")
-		sendMain(tx, "setDisableActions:", 1)
-		mainthread.Forward[struct{}](msgSend, r.layer, sel("setDrawableSize:"), cgSize{1, 1})
-		sendMain(tx, "commit")
+		r.dropSurfaces(false)
 	})
 	r.trimmed = true
 }
@@ -2319,8 +2199,9 @@ func (r *Renderer) renderOffscreen(s *scene.Scene) (pix []byte, err error) {
 
 // Release frees the renderer's GPU objects and takes its layer out.
 func (r *Renderer) Release() {
-	pool(r.dropPending)
-	r.pre.stop()
+	renderersMu.Lock()
+	delete(renderers, r.layer)
+	renderersMu.Unlock()
 	r.b.Release()
 	if r.trimTimer != 0 {
 		mainthread.Forward[struct{}](cfRunLoopTimerInvalidate, r.trimTimer)
@@ -2341,6 +2222,7 @@ func (r *Renderer) Release() {
 		}
 		r.releaseTextures()
 		r.ages.Reset()
+		r.dropSurfaces(true)
 		release(&r.empty)
 		release(&r.sampler)
 		for i := range r.formats {

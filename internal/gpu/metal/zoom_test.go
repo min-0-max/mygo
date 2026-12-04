@@ -36,7 +36,6 @@ func TestZoomedFrames(t *testing.T) {
 		if err := r.Render(s); err != nil {
 			t.Fatal(err)
 		}
-		r.pre.wait()
 		r.waitLast()
 	}
 	partial := 0

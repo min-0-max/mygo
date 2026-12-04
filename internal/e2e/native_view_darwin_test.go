@@ -29,8 +29,8 @@ type nativeRig struct {
 	imageHolder, image, io uintptr
 	// log is what the frames did, in order, on the main thread: "place W"
 	// with the width of the web view's holder as the application set it,
-	// "present" for a frame presenting on its own and "transact" for one
-	// with the transaction.
+	// "present" for a frame that does not change the layer and "transact"
+	// for one that shows with the transaction.
 	log []string
 	// views is the last list of placements, on the main thread.
 	views []mygo.NativePlacement
@@ -145,8 +145,8 @@ func (r *nativeRig) placed(t *testing.T, what string, cond func() bool) {
 
 // logFrames has the frames of the test noted in r.log until it ends.
 func (r *nativeRig) logFrames(t *testing.T) {
-	metal.TestPresenting = func(layer, drawable uintptr) {
-		if darwin.TestPresentsWithTransaction(layer) {
+	metal.TestPresenting = func(layer, surface uintptr, transact bool) {
+		if transact {
 			r.log = append(r.log, "transact")
 		} else {
 			r.log = append(r.log, "present")
@@ -279,7 +279,7 @@ func TestNativeViewHoldFrames(t *testing.T) {
 		t.Fatalf("while the window holds its frames, the frames did %v", l)
 	}
 	onMain(func() {
-		x, y, w, h := darwin.TestMetalLayerFrame(r.handle)
+		x, y, w, h := darwin.TestFrameLayerFrame(r.handle)
 		if x != 0 || y != 0 || w != drawnW || h != drawnH {
 			t.Errorf("while held, the layer is at (%v, %v), %v by %v: want %v by %v at the top left", x, y, w, h, drawnW, drawnH)
 		}
@@ -296,7 +296,7 @@ func TestNativeViewHoldFrames(t *testing.T) {
 		t.Fatalf("the release drew %d frames: %v", presents, l)
 	}
 	r.placed(t, "the layer at the new size", func() bool {
-		_, _, w, h := darwin.TestMetalLayerFrame(r.handle)
+		_, _, w, h := darwin.TestFrameLayerFrame(r.handle)
 		_, _, cw, ch := darwin.TestViewFrame(r.surface)
 		return w == 600 && w == cw && h == ch
 	})

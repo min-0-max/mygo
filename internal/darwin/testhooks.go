@@ -1798,19 +1798,13 @@ func TestWindowPixels(handle uintptr) (img *image.RGBA, ok bool) {
 	return img, true
 }
 
-// TestDrawablesTrimmed reports whether the GPU renderer of a window's
-// native UI gave back its drawables, as it does once the window has drawn
-// nothing for a while (internal/gpu/metal's trim), and whether the window
-// draws with one.
-func TestDrawablesTrimmed(handle uintptr) (trimmed, ok bool) {
+// TestFrameLayer returns the layer that shows the GPU renderer's frames of
+// a window (platform.FrameLayerName), or 0 when the window draws without
+// the GPU.
+func TestFrameLayer(handle uintptr) uintptr {
 	w := theBackend.byNSWindow[id(handle)]
 	if w == nil || w.surface == nil {
-		return false, false
+		return 0
 	}
-	l := w.surface.metalLayer()
-	if l == 0 {
-		return false, false
-	}
-	size := msgSize(l, sel("drawableSize"))
-	return size.Width <= 1 && size.Height <= 1, true
+	return uintptr(w.surface.frameLayer())
 }
