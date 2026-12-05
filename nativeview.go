@@ -55,8 +55,11 @@ var errNativeView = errors.New("mygo: a native view needs a function that places
 // hides it; the keyboard leaves it once place returns. views is valid
 // until place returns.
 //
-// Only macOS has native views: elsewhere it returns
-// errors.ErrUnsupported.
+// On Linux the native view is a GtkWidget without a parent, which the
+// window holds under the content in the overlay of its web views; the
+// views a ui.NativeView names are widgets inside it, and place runs before
+// GTK draws the frame. Only macOS and Linux have native views: elsewhere
+// it returns errors.ErrUnsupported.
 func (w *Window) NewNativeView(view uintptr, place func(views []NativePlacement)) error {
 	if place == nil {
 		return errNativeView

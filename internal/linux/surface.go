@@ -214,6 +214,14 @@ type surface struct {
 	// (webview.go), once the window has some.
 	layers, web ptr
 	placed      []platform.WebViewPlacement
+	// native is the native view of the window, a widget of the
+	// application under the area (native_view.go), 0 before
+	// NewNativeView; nativePlaced holds where the content's last frame
+	// shows the native view elements, and nativeLogged the views of
+	// elements that named no widget inside it, which were reported.
+	native       ptr
+	nativePlaced []platform.NativeViewPlacement
+	nativeLogged map[uintptr]bool
 }
 
 // GDK event masks of the drawing area: pointer motion, button press and
