@@ -559,6 +559,25 @@ func (w *window) setBounds(r platform.Rect, inside bool) {
 	gtkWindowSetDefaultSize(w.win, width, height)
 	gtkWindowMove(w.win, int32(r.X), int32(r.Y))
 	gtkWindowResize(w.win, width, height)
+	if !gtkWidgetGetMapped(w.win) {
+		w.configuredHidden(int32(r.X)+f.left, int32(r.Y)+f.top, width, height)
+	}
+}
+
+// configuredHidden reports the place and the size asked for a window that
+// is not mapped, as cbConfigure reports those of a mapped one: GTK sends
+// no configure-event for a window that is not mapped, and the window
+// manager configures it only once it maps.
+func (w *window) configuredHidden(x, y, width, height int32) {
+	moved := x != w.x || y != w.y
+	resized := width != w.w || height != w.hgt
+	w.x, w.y, w.w, w.hgt = x, y, width, height
+	if resized {
+		w.h.Resized()
+	}
+	if moved {
+		w.h.Moved()
+	}
 }
 
 // constrain returns the size GTK gives the window when asked for one:
