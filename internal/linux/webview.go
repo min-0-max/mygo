@@ -322,7 +322,7 @@ func (w *window) present(p *platform.WebViewPlacement, width int32) {
 func (s *surface) shape() {
 	var all gdkRectangle
 	gtkWidgetGetAllocation(s.area, &all)
-	region := shapeRegion(all.Width, all.Height, s.placed) // none: no shape
+	region := shapeRegion(all.Width, all.Height, s.shapedPlacements()) // none: no shape
 	// The overlay's window of the area.
 	if win := gtkWidgetGetParentWindow(s.area); win != 0 && win != gtkWidgetGetWindow(s.w.win) {
 		gdkWindowInputShapeCombineRegion(win, region, 0, 0)

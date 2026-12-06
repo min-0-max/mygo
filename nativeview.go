@@ -59,8 +59,11 @@ var errNativeView = errors.New("mygo: a native view needs a function that places
 // which the window moves into the surface of its content, at the bottom of
 // its children; the frames then show through DirectComposition over it.
 // The application decides where the windows inside it take the pointer.
-// Only macOS and Windows have native views: elsewhere it returns
-// errors.ErrUnsupported.
+// On Linux the native view is a GtkWidget without a parent, which the
+// window holds under the content in the overlay of its web views; the
+// views a ui.NativeView names are widgets inside it, and place runs before
+// GTK draws the frame. Only macOS, Windows and Linux have native views:
+// elsewhere it returns errors.ErrUnsupported.
 func (w *Window) NewNativeView(view uintptr, place func(views []NativePlacement)) error {
 	if place == nil {
 		return errNativeView

@@ -3,6 +3,7 @@
 package linux
 
 import (
+	"slices"
 	"strconv"
 	"sync"
 	"unicode/utf8"
@@ -361,3 +362,62 @@ func TestAccessStatesAndRelations(handle uintptr, label string) (states []string
 	}
 	return nil, nil, false
 }
+
+// TestNewNativeViewWidgets makes the widgets of a native view for a test:
+// a container without a parent, which the window takes as its native view,
+// and a focusable child of it, which a native view element names.
+func TestNewNativeViewWidgets() (view, child uintptr) {
+	loadSurface()
+	loadNativeView()
+	var fixedNew, eventBoxNew func() ptr
+	mustBind(libGTK, &fixedNew, "gtk_fixed_new")
+	mustBind(libGTK, &eventBoxNew, "gtk_event_box_new")
+	container, box := fixedNew(), eventBoxNew()
+	gtkWidgetSetCanFocus(box, true)
+	gtkWidgetSetSizeRequest(box, 10, 10)
+	gtkContainerAdd(container, box)
+	gtkWidgetShow(box)
+	return uintptr(container), uintptr(box)
+}
+
+// TestNativeViewState reports, for a window that shows native UI, whether
+// view is the native view of the window, under the area in the overlay of
+// its layers; whether the area lets the pointer through at x, y, where it
+// shows what is under it; and whether the area has the keyboard.
+func TestNativeViewState(handle, view uintptr, x, y int32) (under, through, focused bool) {
+	s := surfaceByHandle(handle)
+	if s == nil {
+		return false, false, false
+	}
+	var containsPoint func(region ptr, x, y int32) bool
+	mustBind(libCairo, &containsPoint, "cairo_region_contains_point")
+	if v := ptr(view); s.native == v && s.layers != 0 && gtkWidgetGetParent(v) == s.layers {
+		var list func(container ptr) ptr
+		var nth func(list ptr, n uint32) ptr
+		var length func(list ptr) uint32
+		var listFree func(list ptr)
+		mustBind(libGTK, &list, "gtk_container_get_children")
+		mustBind(libGLib, &nth, "g_list_nth_data")
+		mustBind(libGLib, &length, "g_list_length")
+		mustBind(libGLib, &listFree, "g_list_free")
+		children := list(s.layers)
+		// The main child first, then the overlays from the bottom up.
+		var order []ptr
+		for i := range length(children) {
+			order = append(order, nth(children, i))
+		}
+		listFree(children)
+		at := slices.Index(order, v)
+		under = at >= 0 && at < slices.Index(order, s.area)
+	}
+	var all gdkRectangle
+	gtkWidgetGetAllocation(s.area, &all)
+	if region := shapeRegion(all.Width, all.Height, s.shapedPlacements()); region != 0 {
+		through = !containsPoint(region, x, y)
+		cairoRegionDestroy(region)
+	}
+	return under, through, gtkWidgetHasFocus(s.area)
+}
+
+// TestFocusWidget gives widget the keyboard.
+func TestFocusWidget(widget uintptr) { gtkWidgetGrabFocus(ptr(widget)) }
