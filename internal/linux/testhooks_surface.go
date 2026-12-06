@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strconv"
 	"sync"
+	"time"
 	"unicode/utf8"
 
 	"github.com/egoist/mygo/internal/platform"
@@ -44,6 +45,16 @@ func surfaceByHandle(handle uintptr) *surface {
 		return w.surface
 	}
 	return nil
+}
+
+// TestOccludedFrames returns how many times the frame timeout of a window
+// out of sight that draws its frames there (drawOccluded) fired, and the
+// refresh interval that last spaced them.
+func TestOccludedFrames(handle uintptr) (firings int, interval time.Duration) {
+	if s := surfaceByHandle(handle); s != nil {
+		return s.occludedFirings, s.occludedInterval
+	}
+	return 0, 0
 }
 
 // TestSurrounding returns the text around the caret that input methods get

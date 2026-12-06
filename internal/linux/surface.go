@@ -8,6 +8,7 @@ import (
 	"math"
 	"os"
 	"sync"
+	"time"
 	"unicode/utf8"
 	"unsafe"
 
@@ -36,7 +37,9 @@ import (
 // GTK paints, and its frame clock ticks for, only a window that shows: the
 // first frame of a window made hidden is drawn while it is hidden, from an
 // idle callback (drawHidden), which makes it ready to show
-// (OnReadyToShow).
+// (OnReadyToShow). The frames that a window out of sight asks for, which
+// draws them there (DrawWhileOccluded), are drawn in memory from a timeout,
+// one refresh after the last began (drawOccluded).
 
 var (
 	surfaceOnce                 sync.Once
@@ -82,6 +85,7 @@ var (
 	gtkWidgetGetFrameClock      func(w ptr) ptr
 	gdkFrameClockCurrentTimings func(clock ptr) ptr
 	gdkFrameTimingsRefresh      func(t ptr) int64
+	gdkFrameClockRefreshInfo    func(clock ptr, base int64, interval, presentation *int64)
 
 	cbSurfaceDraw, cbSurfaceSize, cbSurfaceRealize, cbSurfaceButton ptr
 	cbSurfaceMotion, cbSurfaceLeave, cbSurfaceScroll, cbSurfaceKey  ptr
@@ -89,6 +93,7 @@ var (
 	cbIMPreedit, cbIMPreeditEnd, cbSurfaceRender, cbAreaContext     ptr
 	cbSurfaceUnrealize, cbSurfaceTick, cbSurfaceGesture             ptr
 	cbRenderTick, cbDrawHidden, cbWindowGLDamage                    ptr
+	cbDrawOccluded                                                  ptr
 	surfaceCursors                                                  = map[platform.Cursor]ptr{}
 )
 
@@ -130,6 +135,7 @@ func loadSurface() {
 		mustBind(t, &gtkWidgetGetFrameClock, "gtk_widget_get_frame_clock")
 		mustBind(d, &gdkFrameClockCurrentTimings, "gdk_frame_clock_get_current_timings")
 		mustBind(d, &gdkFrameTimingsRefresh, "gdk_frame_timings_get_refresh_interval")
+		mustBind(d, &gdkFrameClockRefreshInfo, "gdk_frame_clock_get_refresh_info")
 		// GtkGLArea came in GTK 3.16.
 		if !bind(t, &gtkGLAreaNew, "gtk_gl_area_new") || !bind(t, &gtkGLAreaSetRequiredVersion, "gtk_gl_area_set_required_version") ||
 			!bind(t, &gtkGLAreaSetHasAlpha, "gtk_gl_area_set_has_alpha") || !bind(t, &gtkGLAreaGetError, "gtk_gl_area_get_error") ||
@@ -171,6 +177,14 @@ type surface struct {
 	// hidden, which GTK never paints, waits for its idle callback
 	// (drawHidden).
 	drawn, hiddenFrame bool
+	// occluded is the timeout that draws the next frame of a window out of
+	// sight (drawOccluded), while one is asked for, lastOccluded the time
+	// the last such frame began, occludedInterval the refresh interval that
+	// spaces them, and occludedFirings the firings of the timeout.
+	occluded         uint32
+	lastOccluded     time.Time
+	occludedInterval time.Duration
+	occludedFirings  int
 	// staged is the frame the tick callback drew, which the draw signal
 	// paints in the same frame of the frame clock: the host's memory,
 	// valid until it draws or frees another (see Idle).
@@ -445,6 +459,8 @@ func (s *surface) RequestFrame() {
 	}
 	switch {
 	case s.w.closed:
+	case s.drawn && s.w.opts.DrawWhileOccluded && s.outOfSight():
+		s.drawOccludedSoon()
 	case s.drawsGL() && s.rendering:
 		// gtk_gl_area_draw clears the area's render request after it
 		// emits the render signal (gtk/gtkglarea.c), so one asked for
@@ -482,6 +498,49 @@ func (s *surface) drawHidden() {
 	s.send(platform.SurfaceEvent{Kind: platform.SurfaceFrame})
 	if s.gl && s.drawn {
 		s.send(platform.SurfaceEvent{Kind: platform.SurfaceRenew})
+	}
+}
+
+// outOfSight reports whether nothing of the window shows, so GTK neither
+// paints it nor ticks its frame clock: it is hidden or minimized.
+func (s *surface) outOfSight() bool { return !s.w.IsVisible() || s.Occluded() }
+
+// drawOccludedSoon has the timeout of the window draw the frame asked for
+// one refresh of the frame clock after the last frame out of sight began,
+// or at once when that passed: the refresh interval of the monitor that
+// holds the window, else the one of the frame clock of the window, which
+// GDK takes while it knows none. The window is realized, as its first
+// frame realized it, so it has its frame clock, though that clock does
+// not tick while the window does not show.
+func (s *surface) drawOccludedSoon() {
+	if s.occluded != 0 {
+		return
+	}
+	var interval int64 // µs
+	if us := refreshInterval(s.refreshMilliHz()); us > 0 {
+		interval = us
+	} else if clock := gtkWidgetGetFrameClock(s.w.win); clock != 0 {
+		gdkFrameClockRefreshInfo(clock, 0, &interval, nil)
+	}
+	s.occludedInterval = time.Duration(interval) * time.Microsecond
+	delay := max(s.occludedInterval-time.Since(s.lastOccluded), 0)
+	s.occluded = gTimeoutAdd(uint32((delay+time.Millisecond-1)/time.Millisecond), cbDrawOccluded, ptr(s.w.id))
+}
+
+// drawOccluded draws the frame that a window out of sight asked for, in
+// memory, as drawHidden draws the first one: it shows nowhere, and a
+// presentation notice waiting for it hears that it presented. A window
+// that shows again by then draws it as GTK paints it.
+func (s *surface) drawOccluded() {
+	s.occluded = 0
+	s.occludedFirings++
+	switch {
+	case s.w.closed:
+	case !s.outOfSight():
+		s.RequestFrame()
+	default:
+		s.lastOccluded = time.Now()
+		s.send(platform.SurfaceEvent{Kind: platform.SurfaceFrame})
 	}
 }
 
@@ -1170,6 +1229,12 @@ func initSurfaceCallbacks() {
 			w.damageGLPaint(cr)
 		}
 		return false
+	})
+	cbDrawOccluded = purego.NewCallback(func(data ptr) int32 {
+		if s := b().surfaceOf(data); s != nil {
+			s.drawOccluded()
+		}
+		return 0 // G_SOURCE_REMOVE
 	})
 	cbDrawHidden = purego.NewCallback(func(data ptr) int32 {
 		if s := b().surfaceOf(data); s != nil {
