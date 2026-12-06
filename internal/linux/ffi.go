@@ -91,14 +91,50 @@ func open(names ...string) (ptr, error) {
 	return 0, fmt.Errorf("cannot load %s: %s", names[0], strings.Join(errs, "; "))
 }
 
-// bind registers fn from lib; missing symbols leave fn nil.
+// bind registers fn from lib; missing symbols leave fn nil. Once the
+// application installs the purego handoffs (mainthread.go), a function runs
+// on the main thread from the worker and from any other goroutine, as GTK,
+// GDK, WebKitGTK and JavaScriptCore require; a function of mainThreadFree
+// runs on the calling thread.
 func bind(lib ptr, fn any, name string) bool {
 	sym, err := purego.Dlsym(lib, name)
 	if err != nil || sym == 0 {
 		return false
 	}
-	purego.RegisterFunc(fn, sym)
+	if _, free := mainThreadFree[name]; free {
+		purego.RegisterFunc(fn, sym)
+	} else {
+		purego.RegisterFuncHandoff(fn, sym)
+	}
 	return true
+}
+
+// mainThreadFree lists the functions that bind registers for the calling
+// thread, each with the reason why it needs no main thread.
+var mainThreadFree = map[string]string{
+	"g_idle_add_full":       "Signal adds the dispatch source from any goroutine, which GLib allows on the default main context; forwarded from a goroutine, the call would wait for a turn of the loop",
+	"g_main_context_wakeup": "Wake wakes the default main context from any goroutine, which GLib allows",
+	"g_free":                "frees memory of GLib, which any thread may do",
+	"g_error_free":          "frees a GError, which any thread may do",
+
+	// The secret store (secrets.go) works from any goroutine: libsecret's
+	// synchronous functions wait for D-Bus on a main context of their own,
+	// which would hold the main thread for each reply, and the GLib
+	// functions that build their arguments touch no object of GTK.
+	"g_bus_get_sync":                      "connects to a bus of D-Bus, which GIO allows on any thread",
+	"g_dbus_error_quark":                  "returns a constant of GIO",
+	"g_hash_table_new_full":               "builds the attributes of a secret on the goroutine of its caller",
+	"g_hash_table_insert":                 "builds the attributes of a secret on the goroutine of its caller",
+	"g_hash_table_unref":                  "frees the attributes of a secret on the goroutine of its caller",
+	"g_strdup":                            "copies a string of the secret store on the goroutine of its caller",
+	"secret_schema_newv":                  "builds the schema of the secret store on the goroutine of its caller",
+	"secret_schema_unref":                 "frees the schema of the secret store",
+	"secret_value_new":                    "builds a secret value on the goroutine of its caller",
+	"secret_value_get":                    "reads a secret value on the goroutine of its caller",
+	"secret_value_unref":                  "frees a secret value",
+	"secret_password_storev_binary_sync":  "stores a secret through D-Bus on the goroutine of its caller",
+	"secret_password_lookupv_binary_sync": "looks a secret up through D-Bus on the goroutine of its caller",
+	"secret_password_clearv_sync":         "clears a secret through D-Bus on the goroutine of its caller",
 }
 
 // mustBind is bind for required symbols.

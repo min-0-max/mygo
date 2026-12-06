@@ -98,13 +98,23 @@ func load() error {
 			return
 		}
 		var missing []string
+		// Every function of this file runs on the main thread once the
+		// application installs the purego handoffs, as RegisterFuncHandoff
+		// binds it: GTK makes the context of a GtkGLArea current on the
+		// main thread for its render signal, whose handler runs on the
+		// worker of the application, and libepoxy and GDK read the context
+		// of the calling thread. A frame whose calls run on the main thread
+		// one by one took no longer than one that made the context current
+		// on the worker for the frame and current on the main thread again
+		// after it, and the context stays on the thread that GDK makes it
+		// current on.
 		fn := func(f any, name string) {
 			sym, err := purego.Dlsym(lib, name)
 			if err != nil || sym == 0 {
 				missing = append(missing, name)
 				return
 			}
-			purego.RegisterFunc(f, sym)
+			purego.RegisterFuncHandoff(f, sym)
 		}
 		// libepoxy exports a pointer for each GL function, to a stub that
 		// finds the function of the current context when first called.
@@ -114,7 +124,7 @@ func load() error {
 				missing = append(missing, name)
 				return
 			}
-			purego.RegisterFunc(f, **(**uintptr)(unsafe.Pointer(&sym)))
+			purego.RegisterFuncHandoff(f, **(**uintptr)(unsafe.Pointer(&sym)))
 		}
 		fn(&epoxyGLVersion, "epoxy_gl_version")
 		fn(&epoxyIsDesktopGL, "epoxy_is_desktop_gl")
@@ -187,7 +197,7 @@ func load() error {
 		// GDK is loaded in apps, where its context tells when GTK
 		// realized the area again; tests make contexts of their own.
 		if sym, err := purego.Dlsym(purego.RTLD_DEFAULT, "gdk_gl_context_get_current"); err == nil && sym != 0 {
-			purego.RegisterFunc(&currentGDKContext, sym)
+			purego.RegisterFuncHandoff(&currentGDKContext, sym)
 		}
 		gtk := map[string]any{
 			"gdk_gl_context_clear_current": &gdkClearCurrent, "gtk_gl_area_get_context": &gtkAreaContext,
@@ -199,16 +209,18 @@ func load() error {
 				gdkClearCurrent = nil // all or none
 				break
 			}
-			purego.RegisterFunc(f, sym)
+			purego.RegisterFuncHandoff(f, sym)
 		}
 	})
 	return errLoad
 }
 
-// direct calls the GL functions a frame calls for each batch with
-// purego.SyscallN, through libepoxy's pointer to each: a function
-// RegisterFunc made builds its arguments with reflection on every call,
-// which cost more than the call itself, and a frame makes hundreds.
+// direct binds the GL functions a frame calls for each batch to the
+// function that libepoxy's pointer to each holds at the call: libepoxy
+// replaces the stub of a pointer with the function of the current context
+// when the stub is first called, and a function bound to the stub would
+// look the function up again on each call, while a frame makes hundreds.
+// Each runs on the main thread, as the functions of load do.
 func direct(lib uintptr) {
 	ptr := func(name string) *uintptr {
 		sym, err := purego.Dlsym(lib, "epoxy_"+name)
@@ -217,51 +229,68 @@ func direct(lib uintptr) {
 		}
 		return *(**uintptr)(unsafe.Pointer(&sym))
 	}
-	b := func(v bool) uintptr {
-		if v {
-			return 1
-		}
-		return 0
-	}
 	if p := ptr("glVertexAttribPointer"); p != nil {
+		var f rebound[func(index uint32, size int32, typ uint32, normalized bool, stride int32, offset uintptr)]
 		glVertexAttribPointer = func(index uint32, size int32, typ uint32, normalized bool, stride int32, offset uintptr) {
-			purego.SyscallN(*p, uintptr(index), uintptr(size), uintptr(typ), b(normalized), uintptr(stride), offset)
+			f.at(*p)(index, size, typ, normalized, stride, offset)
 		}
 	}
 	if p := ptr("glScissor"); p != nil {
-		glScissor = func(x, y, w, h int32) { purego.SyscallN(*p, uintptr(x), uintptr(y), uintptr(w), uintptr(h)) }
+		var f rebound[func(x, y, w, h int32)]
+		glScissor = func(x, y, w, h int32) { f.at(*p)(x, y, w, h) }
 	}
 	if p := ptr("glDrawArraysInstanced"); p != nil {
-		glDrawArraysInstanced = func(mode uint32, first, count, instances int32) {
-			purego.SyscallN(*p, uintptr(mode), uintptr(first), uintptr(count), uintptr(instances))
-		}
+		var f rebound[func(mode uint32, first, count, instances int32)]
+		glDrawArraysInstanced = func(mode uint32, first, count, instances int32) { f.at(*p)(mode, first, count, instances) }
 	}
 	if p := ptr("glActiveTexture"); p != nil {
-		glActiveTexture = func(unit uint32) { purego.SyscallN(*p, uintptr(unit)) }
+		var f rebound[func(unit uint32)]
+		glActiveTexture = func(unit uint32) { f.at(*p)(unit) }
 	}
 	if p := ptr("glBindTexture"); p != nil {
-		glBindTexture = func(target, texture uint32) { purego.SyscallN(*p, uintptr(target), uintptr(texture)) }
+		var f rebound[func(target, texture uint32)]
+		glBindTexture = func(target, texture uint32) { f.at(*p)(target, texture) }
 	}
 	if p := ptr("glUseProgram"); p != nil {
-		glUseProgram = func(program uint32) { purego.SyscallN(*p, uintptr(program)) }
+		var f rebound[func(program uint32)]
+		glUseProgram = func(program uint32) { f.at(*p)(program) }
 	}
 	if p := ptr("glBindBuffer"); p != nil {
-		glBindBuffer = func(target, buffer uint32) { purego.SyscallN(*p, uintptr(target), uintptr(buffer)) }
+		var f rebound[func(target, buffer uint32)]
+		glBindBuffer = func(target, buffer uint32) { f.at(*p)(target, buffer) }
 	}
 	if p := ptr("glEnable"); p != nil {
-		glEnable = func(c uint32) { purego.SyscallN(*p, uintptr(c)) }
+		var f rebound[func(c uint32)]
+		glEnable = func(c uint32) { f.at(*p)(c) }
 	}
 	if p := ptr("glDisable"); p != nil {
-		glDisable = func(c uint32) { purego.SyscallN(*p, uintptr(c)) }
+		var f rebound[func(c uint32)]
+		glDisable = func(c uint32) { f.at(*p)(c) }
 	}
 	if p := ptr("glBlendFunc"); p != nil {
-		glBlendFunc = func(src, dst uint32) { purego.SyscallN(*p, uintptr(src), uintptr(dst)) }
+		var f rebound[func(src, dst uint32)]
+		glBlendFunc = func(src, dst uint32) { f.at(*p)(src, dst) }
 	}
 	if p := ptr("glBlendFuncSeparate"); p != nil {
-		glBlendFuncSeparate = func(srcRGB, dstRGB, srcAlpha, dstAlpha uint32) {
-			purego.SyscallN(*p, uintptr(srcRGB), uintptr(dstRGB), uintptr(srcAlpha), uintptr(dstAlpha))
-		}
+		var f rebound[func(srcRGB, dstRGB, srcAlpha, dstAlpha uint32)]
+		glBlendFuncSeparate = func(srcRGB, dstRGB, srcAlpha, dstAlpha uint32) { f.at(*p)(srcRGB, dstRGB, srcAlpha, dstAlpha) }
 	}
+}
+
+// rebound is a function of type F bound to an address, and bound again
+// when the address changes. Only the thread that draws frames uses it.
+type rebound[F any] struct {
+	address uintptr
+	fn      F
+}
+
+// at returns the function bound to address.
+func (r *rebound[F]) at(address uintptr) F {
+	if address != r.address {
+		purego.RegisterFuncHandoff(&r.fn, address)
+		r.address = address
+	}
+	return r.fn
 }
 
 // MakeAreaCurrent makes the context of a GtkGLArea current again, with the

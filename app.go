@@ -72,6 +72,10 @@ type Application struct {
 	noSignalQuit           bool
 	noNotificationDelegate bool
 
+	// linuxRunLoop, linuxWorkerQuery and linuxExit are SetLinuxMainThread's.
+	linuxRunLoop, linuxWorkerQuery uintptr
+	linuxExit                      func()
+
 	// quitting is only touched on the main thread.
 	quitting    bool
 	stopping    bool // the quit sequence ran: the event loop is to stop (main thread)
@@ -135,6 +139,9 @@ func (a *Application) Run() error {
 // start is the Go code of Run before the event loop.
 func (a *Application) start() error {
 	b := backend()
+	a.mu.Lock()
+	runLoop, workerQuery := a.linuxRunLoop, a.linuxWorkerQuery
+	a.mu.Unlock()
 	if err := b.Init(appHandler{}, platform.AppOptions{
 		Name:                   a.Name(),
 		ActivationPolicy:       string(a.ActivationPolicy()),
@@ -142,6 +149,9 @@ func (a *Application) start() error {
 		NoSelfActivation:       a.noSelfActivation,
 		WindowShow:             a.windowShow,
 		NoNotificationDelegate: a.noNotificationDelegate,
+		RunLoop:                runLoop,
+		WorkerQuery:            workerQuery,
+		Ended:                  a.linuxEnded(),
 	}); err != nil {
 		return err
 	}
@@ -541,6 +551,49 @@ func (a *Application) SetNotificationDelegate(on bool) {
 	a.mu.Lock()
 	a.noNotificationDelegate = !on
 	a.mu.Unlock()
+}
+
+// SetLinuxMainThread sets the run loop and the worker query of an
+// application that runs no Go code on the main thread on Linux, which
+// installs purego's handoffs (purego.SetHandoff of the purego replacement
+// of the module): each callback that the main thread enters then runs on
+// the worker of the application, and each GTK, GDK, WebKitGTK and
+// JavaScriptCore call runs on the main thread. runLoop is the C function
+// int run(void *loop, void *application, int argc, char **argv,
+// void (*ended)(int status)), which Run calls on the main thread with
+// gtk_main as loop, 0 as application, argc and argv, and which does not
+// return: it runs loop, calls ended when loop returns and keeps the main
+// thread in C until the process ends. workerQuery is the C function
+// bool query(void), which tells whether the calling thread is the worker;
+// the worker counts as the main thread. With them Run does not return
+// once the event loop started: ended runs the quit work of Run, as Run
+// runs it after the event loop, and then exit on a goroutine of its own,
+// which runs what the caller of Run runs after it; when exit returns, the
+// process ends with status 0. The three are set together, and Run
+// returns an error for one without the others. Call it before Run; other
+// systems ignore it.
+func (a *Application) SetLinuxMainThread(runLoop, workerQuery uintptr, exit func()) {
+	a.mu.Lock()
+	a.linuxRunLoop, a.linuxWorkerQuery, a.linuxExit = runLoop, workerQuery, exit
+	a.mu.Unlock()
+}
+
+// linuxEnded returns the Ended of the options of the backend: the quit work
+// of Run and then exit on a goroutine, or nil without SetLinuxMainThread.
+func (a *Application) linuxEnded() func() {
+	a.mu.Lock()
+	exit := a.linuxExit
+	a.mu.Unlock()
+	if exit == nil {
+		return nil
+	}
+	return func() {
+		a.finish()
+		go func() {
+			exit()
+			os.Exit(0)
+		}()
+	}
 }
 
 // Focus brings the application to the foreground.

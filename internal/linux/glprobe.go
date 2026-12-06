@@ -183,7 +183,8 @@ func probeGLWith(made func(win ptr)) (renderer, failure string) {
 	if err != nil || sym == 0 {
 		return "", "no glGetString"
 	}
-	purego.RegisterFunc(&getString, **(**uintptr)(unsafe.Pointer(&sym)))
+	// It reads the context that GDK made current on the main thread.
+	purego.RegisterFuncHandoff(&getString, **(**uintptr)(unsafe.Pointer(&sym)))
 
 	const inputOutput, toplevel = 0, 1
 	win := windowNew(0, &gdkWindowAttr{width: 1, height: 1, wclass: inputOutput, windowType: toplevel}, 0)

@@ -104,8 +104,10 @@ var (
 	cbComponentInit, cbActionInit, cbValueInit, cbTextInit, cbEditableInit ptr
 	cbSelectionInit, cbOverlayClassInit, cbOverlayAccessClassInit          ptr
 
-	// rootParentIndex is GtkWidgetAccessible's get_index_in_parent.
-	rootParentIndex ptr
+	// rootParentIndex is GtkWidgetAccessible's get_index_in_parent, an ATK
+	// function of GTK, which runs on the main thread as the functions of
+	// bind do.
+	rootParentIndex func(root ptr) int32
 
 	atkRoles  = map[platform.AccessRole]int32{}
 	atkRole   struct{ panel, text, password, listBox int32 }
@@ -945,13 +947,12 @@ func initAccessCallbacks() {
 		if s := surfaceAreas[gtkAccessibleGetWidget(root)]; s != nil && s.layers != 0 && overlayType != 0 {
 			return 0
 		}
-		r, _, _ := purego.SyscallN(rootParentIndex, root)
-		return int32(r)
+		return rootParentIndex(root)
 	})
 	cbRootClassInit = purego.NewCallback(func(class, data ptr) {
 		*slot(class, atkGetNChildren) = rootChildren
 		*slot(class, atkRefChild) = rootChild
-		rootParentIndex = *slot(class, atkGetIndexInParent)
+		purego.RegisterFuncHandoff(&rootParentIndex, *slot(class, atkGetIndexInParent))
 		*slot(class, atkGetIndexInParent) = rootIndex
 	})
 	overlayChildren := purego.NewCallback(func(obj ptr) int32 {
