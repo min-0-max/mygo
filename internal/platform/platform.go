@@ -174,6 +174,18 @@ type AppOptions struct {
 	// DMABUFRenderer is "off" (or ""), "on" or "auto": whether WebKitGTK
 	// may draw with its DMA-BUF renderer. Only meaningful on Linux.
 	DMABUFRenderer string
+	// RunLoop, WorkerQuery and Ended, set together, run the event loop
+	// through a run loop of the application, which runs no Go code on the
+	// main thread (App.SetLinuxMainThread). RunLoop is the C function
+	// int run(void *loop, void *application, int argc, char **argv,
+	// void (*ended)(int status)), which Run calls on the main thread with
+	// gtk_main and which does not return; WorkerQuery is the C function
+	// bool query(void), which tells whether the calling thread is the worker
+	// of the application, which counts as the main thread; Ended runs in the
+	// callback of ended, after the loop. Only meaningful on Linux.
+	RunLoop     uintptr
+	WorkerQuery uintptr
+	Ended       func()
 }
 
 // AppHandler receives application level events from the backend.

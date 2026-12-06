@@ -13,3 +13,12 @@ require (
 )
 
 require github.com/jfreymuth/vorbis v1.0.2 // indirect
+
+// The replacement adds two hooks to purego: a callback that C enters calls an
+// installed function in place of crosscall2, and a call of a function
+// registered with RegisterFuncHandoff calls an installed function in place of
+// syscallX. An application that installs a main-thread protocol as the hooks
+// runs the GTK handlers of the Linux backend on a worker and its toolkit calls
+// on the main thread, so that no Go code runs on a thread that JavaScriptCore
+// suspends for a collection. Upstream purego offers no hook at these entries.
+replace github.com/ebitengine/purego => github.com/min-0-max/purego v0.11.1-soksak.2

@@ -74,6 +74,13 @@ type Backend struct {
 		progress float64
 		showing  bool // progress
 	}
+
+	// runLoop, workerQuery and ended are the run loop, the worker query
+	// and the Ended of AppOptions (mainthread.go), or nil when the
+	// application installs none.
+	runLoop     func(loop, application ptr, argc int32, argv, ended ptr) int32
+	workerQuery func() bool
+	ended       func()
 }
 
 var theBackend *Backend
@@ -99,13 +106,21 @@ func (b *Backend) windowManager(win ptr) bool {
 }
 
 // IsMainThread reports whether the caller runs on the thread the process
-// started with, whose thread id is the process id. Package mygo locks the
-// main goroutine to it, so this holds before Init too.
+// started with, whose thread id is the process id, or on the worker of an
+// application that runs no Go code on the main thread (mainthread.go).
+// Package mygo locks the main goroutine to the main thread, so this holds
+// before Init too.
 func (b *Backend) IsMainThread() bool {
+	if b.workerQuery != nil && b.workerQuery() {
+		return true
+	}
 	return syscall.Gettid() == syscall.Getpid()
 }
 
 func (b *Backend) Init(h platform.AppHandler, opts platform.AppOptions) error {
+	if err := b.installMainThread(opts); err != nil {
+		return err
+	}
 	b.h = h
 	b.name = opts.Name
 	theBackend = b
@@ -140,9 +155,21 @@ func (b *Backend) Init(h platform.AppHandler, opts platform.AppOptions) error {
 	return nil
 }
 
+// Run runs the event loop until Quit. With a run loop of the application it
+// calls the run loop with gtk_main on the main thread and does not return:
+// the ended callback of the run loop runs Ended of AppOptions.
 func (b *Backend) Run() error {
 	b.running = true
 	gIdleAddFull(0, readyCallback, 0, 0)
+	if b.runLoop != nil {
+		loop, err := purego.Dlsym(libGTK, "gtk_main")
+		if err != nil {
+			b.running = false
+			return fmt.Errorf("mygo: resolve gtk_main for the run loop: %w", err)
+		}
+		status := b.runLoop(loop, 0, 0, 0, loopEndedCallback)
+		return fmt.Errorf("mygo: the run loop returned with the status %d; it must not return", status)
+	}
 	gtkMain()
 	b.running = false
 	return nil
@@ -214,10 +241,18 @@ var (
 	callbacksOnce    sync.Once
 	readyCallback    ptr
 	dispatchCallback ptr
+	// loopEndedCallback is the ended function of the run loop. gtk_main
+	// returns no status, so the status that the run loop passes is the
+	// return register of gtk_main and is not read.
+	loopEndedCallback ptr
 )
 
 func initCallbacks() {
 	callbacksOnce.Do(func() {
+		loopEndedCallback = purego.NewCallback(func(status int32) {
+			theBackend.running = false
+			theBackend.ended()
+		})
 		readyCallback = purego.NewCallback(func(data ptr) int32 {
 			theBackend.h.Ready()
 			return 0 // G_SOURCE_REMOVE

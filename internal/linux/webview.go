@@ -141,8 +141,7 @@ func loadWebViews() {
 		cairoRegionDestroy(region)
 		cairoClip(cr)
 		// The instance's class, then its draw.
-		draw := *slot(*slot(widget, 0), widgetClassDraw)
-		purego.SyscallN(uintptr(draw), uintptr(widget), uintptr(cr))
+		parentDraw(*slot(*slot(widget, 0), widgetClassDraw))(widget, cr)
 		return true
 	})
 	// A key the page leaves unhandled, which WebKit sends again once its
@@ -169,6 +168,22 @@ func loadWebViews() {
 		w.host.surface.send(platform.SurfaceEvent{Kind: platform.WebViewKey, Key: k, PhysicalKey: physical, Mods: mods, WebView: w})
 		return true
 	})
+}
+
+// drawFuncs holds the draw function of each class of web view that
+// cbWebViewDraw passes a frame on to, by its address. Only the main thread
+// of the backend uses it.
+var drawFuncs = map[ptr]func(widget, cr ptr) bool{}
+
+// parentDraw returns the draw function at draw, a GTK function, which runs
+// on the main thread as the functions of bind do.
+func parentDraw(draw ptr) func(widget, cr ptr) bool {
+	f, ok := drawFuncs[draw]
+	if !ok {
+		purego.RegisterFuncHandoff(&f, draw)
+		drawFuncs[draw] = f
+	}
+	return f
 }
 
 func (s *surface) NewWebView(o *platform.WindowOptions, h platform.WindowHandler) (platform.WebView, error) {
