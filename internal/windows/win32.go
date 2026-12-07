@@ -221,6 +221,7 @@ var (
 	procDwmGetWindowAttribute        = dwmapi.NewProc("DwmGetWindowAttribute")
 	procDwmExtendFrameIntoClientArea = dwmapi.NewProc("DwmExtendFrameIntoClientArea")
 	procDwmFlush                     = dwmapi.NewProc("DwmFlush")
+	procDwmGetCompositionTimingInfo  = dwmapi.NewProc("DwmGetCompositionTimingInfo")
 
 	// shcore
 	procGetDpiForMonitor = shcore.NewProc("GetDpiForMonitor")

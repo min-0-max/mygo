@@ -443,6 +443,16 @@ func TestCloaked(hwnd uintptr) (cloaked, drawn bool) {
 	return v != 0, s != nil && s.drawn
 }
 
+// TestHiddenFrames returns how many times the frame timer of a window
+// hidden that draws its frames there (drawHiddenFrame) fired, and the
+// refresh interval that last spaced them.
+func TestHiddenFrames(hwnd uintptr) (firings int, interval time.Duration) {
+	if s := surfaceByHandle(hwnd); s != nil {
+		return s.hiddenFirings, s.hiddenInterval
+	}
+	return 0, 0
+}
+
 // TestUndrawnCloaked reports how many windows of native UI have not had
 // their first frame reach their surface, and whether DWM keeps all of them
 // out of sight: a window's first frame may build while NewWindow creates
