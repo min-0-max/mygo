@@ -662,6 +662,10 @@ type Window interface {
 	// changes of. It is zero for other windows and while the controls are
 	// hidden, in full screen.
 	TitleBar() TitleBar
+	// SetTitleBarHeight sets WindowOptions.TitleBarHeight of a window with a
+	// hidden title bar after its creation, and reports the room that changes
+	// with it through WindowHandler.TitleBarChanged (Linux, Windows).
+	SetTitleBarHeight(height int)
 	// StartDrag moves the window with the mouse (frameless drag regions).
 	StartDrag()
 	// TitleBarDoubleClicked performs the platform action for a double click

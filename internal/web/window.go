@@ -125,6 +125,7 @@ func (w *window) SetVibrancy(string)                         {}
 func (w *window) SetVibrancyTint(*platform.Color)            {}
 func (w *window) SetActiveAppearance(bool)                   {}
 func (w *window) SetWindowButtonsTheme(string)               {}
+func (w *window) SetTitleBarHeight(int)                      {}
 func (w *window) SetProgressBar(string, float64)             {}
 func (w *window) FlashFrame(bool)                            {}
 func (w *window) SetSkipTaskbar(bool)                        {}

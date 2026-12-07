@@ -1310,6 +1310,30 @@ func (w *Window) SetActiveAppearance(v bool) {
 	})
 }
 
+// TitleBar is the room the window controls of a window with a hidden title
+// bar take at its top, in DIPs: Height is the height of the title bar, and
+// Left and Right are the widths the controls take from each edge.
+type TitleBar struct{ Height, Left, Right int }
+
+// TitleBar returns the room the window controls of a window with a hidden
+// title bar (TitleBarStyle) take, which the page hears in the
+// --mygo-titlebar-* CSS variables and native UI in ui.Context.TitleBar. It
+// is zero for a window with its title bar, in full screen and with
+// HideWindowButtons.
+func (w *Window) TitleBar() TitleBar {
+	return TitleBar(get(w, platform.Window.TitleBar))
+}
+
+// SetTitleBarHeight sets the height of a hidden title bar
+// (WindowOptions.TitleBarHeight) after the window was created, for a page
+// whose title bar changes height: the window controls fill it on Windows and
+// are centered in it on Linux, and the page and native UI hear the new room.
+// Zero, or less, is the default height. It changes nothing on macOS, where
+// the traffic lights keep the title bar of the window.
+func (w *Window) SetTitleBarHeight(height int) {
+	w.do(func(n platform.Window) { n.SetTitleBarHeight(max(height, 0)) })
+}
+
 // SetWindowButtonsTheme draws the window controls of a window with a
 // hidden title bar (TitleBarStyle) for a light or a dark background,
 // whatever the app's appearance, for a page whose title bar differs from

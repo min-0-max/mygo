@@ -155,6 +155,16 @@ func (w *window) buttonEnabled(b captionButton) bool {
 
 func (w *window) titleBarHeight() int { return cmp.Or(w.opts.TitleBarHeight, captionHeight) }
 
+// SetTitleBarHeight lays the window controls out at the new height of the
+// title bar, which they fill, and tells the page.
+func (w *window) SetTitleBarHeight(height int) {
+	if height == w.opts.TitleBarHeight {
+		return
+	}
+	w.opts.TitleBarHeight = height
+	w.captionChanged()
+}
+
 func (w *window) TitleBar() platform.TitleBar {
 	if w.caption == nil || w.fullScreen || len(w.shownButtons()) == 0 {
 		return platform.TitleBar{}

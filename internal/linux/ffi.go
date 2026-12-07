@@ -414,6 +414,7 @@ var (
 	gtkWidgetGetPreferredHeight         func(w ptr, min, natural *int32)
 	gtkWidgetGetStyleContext            func(w ptr) ptr
 	gtkStyleContextAddClass             func(c ptr, name *byte)
+	gtkStyleContextRemoveClass          func(c ptr, name *byte)
 	gtkStyleContextAddProviderForScreen func(screen, provider ptr, priority uint32)
 	gtkCssProviderNew                   func() ptr
 	gtkCssProviderLoadFromData          func(p ptr, data *byte, length int, err *ptr) bool
@@ -855,6 +856,7 @@ func load() error {
 	mustBind(t, &gtkWidgetGetPreferredHeight, "gtk_widget_get_preferred_height")
 	mustBind(t, &gtkWidgetGetStyleContext, "gtk_widget_get_style_context")
 	mustBind(t, &gtkStyleContextAddClass, "gtk_style_context_add_class")
+	mustBind(t, &gtkStyleContextRemoveClass, "gtk_style_context_remove_class")
 	mustBind(t, &gtkStyleContextAddProviderForScreen, "gtk_style_context_add_provider_for_screen")
 	mustBind(t, &gtkCssProviderNew, "gtk_css_provider_new")
 	mustBind(t, &gtkCssProviderLoadFromData, "gtk_css_provider_load_from_data")
