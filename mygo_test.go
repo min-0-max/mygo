@@ -1088,6 +1088,39 @@ func TestHiddenTitleBar(t *testing.T) {
 	}
 }
 
+// A page whose first row changes height has its title bar follow it: the
+// window takes the new height, Window.TitleBar answers it and the page hears
+// the room the window controls take then.
+func TestSetTitleBarHeight(t *testing.T) {
+	titleBar := func(height float64) func(m map[string]any) bool {
+		return func(m map[string]any) bool {
+			p, _ := m["p"].(map[string]any)
+			return m["n"] == "mygo:title-bar" && p["height"] == height && p["right"] == float64(138)
+		}
+	}
+	w, fw := readyWindow(t, WindowOptions{TitleBarStyle: TitleBarHidden, TitleBarHeight: 40})
+	received(t, fw, titleBar(40))
+	if got := w.TitleBar(); got != (TitleBar{Height: 40, Right: 138}) {
+		t.Errorf("TitleBar() = %+v, want the height of the options and three buttons at the right", got)
+	}
+
+	w.SetTitleBarHeight(52)
+	if fw.Opts.TitleBarHeight != 52 {
+		t.Errorf("TitleBarHeight = %d after SetTitleBarHeight(52)", fw.Opts.TitleBarHeight)
+	}
+	received(t, fw, titleBar(52))
+	if got := w.TitleBar(); got != (TitleBar{Height: 52, Right: 138}) {
+		t.Errorf("TitleBar() = %+v after SetTitleBarHeight(52)", got)
+	}
+
+	// A negative height is the default one, as in the options.
+	w.SetTitleBarHeight(-1)
+	if fw.Opts.TitleBarHeight != 0 {
+		t.Errorf("TitleBarHeight = %d after SetTitleBarHeight(-1), want 0", fw.Opts.TitleBarHeight)
+	}
+	received(t, fw, titleBar(32))
+}
+
 func TestEval(t *testing.T) {
 	w, fw := testWindow(t, WindowOptions{})
 	var bodies []string
