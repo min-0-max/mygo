@@ -115,6 +115,33 @@ func (w *window) newControlsBar(side int) ptr {
 	return bar
 }
 
+// SetTitleBarHeight gives the bars the new height of the title bar, or the
+// theme's for zero, and tells the core the room they take then.
+func (w *window) SetTitleBarHeight(height int) {
+	if height == w.opts.TitleBarHeight {
+		return
+	}
+	w.opts.TitleBarHeight = height
+	c := w.controls
+	if c == nil {
+		return // a window with its title bar, which has no bars
+	}
+	for _, bar := range c.bars {
+		if bar == 0 {
+			continue
+		}
+		style := gtkWidgetGetStyleContext(bar)
+		if height > 0 {
+			gtkStyleContextAddClass(style, cs("mygo-sized"))
+			gtkWidgetSetSizeRequest(bar, -1, int32(height))
+		} else {
+			gtkStyleContextRemoveClass(style, cs("mygo-sized"))
+			gtkWidgetSetSizeRequest(bar, -1, -1)
+		}
+	}
+	w.measureControls()
+}
+
 // measureControls takes note of the room the bars take, from their
 // allocations once GTK laid them out and from their natural sizes before,
 // and tells the core when it changed.

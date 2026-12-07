@@ -760,6 +760,22 @@ func (w *Window) SetActiveAppearance(v bool)      { w.mu.Lock(); w.active = v; w
 
 func (w *Window) SetWindowButtonsTheme(string) {}
 
+// SetTitleBarHeight sets the height of the options and, for a window with
+// the window controls, the room's, as the Windows backend does, and reports
+// the room.
+func (w *Window) SetTitleBarHeight(height int) {
+	w.mu.Lock()
+	w.Opts.TitleBarHeight = height
+	room := w.TitleBarRoom != (platform.TitleBar{})
+	if room {
+		w.TitleBarRoom.Height = cmp.Or(height, 32)
+	}
+	w.mu.Unlock()
+	if room {
+		w.H.TitleBarChanged()
+	}
+}
+
 // ActiveAppearance reports what SetActiveAppearance set last.
 func (w *Window) ActiveAppearance() bool             { w.mu.Lock(); defer w.mu.Unlock(); return w.active }
 func (w *Window) SetMenu(m *platform.Menu)           { w.mu.Lock(); w.menu = m; w.mu.Unlock() }

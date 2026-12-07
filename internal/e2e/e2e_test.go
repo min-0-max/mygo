@@ -2978,6 +2978,17 @@ func TestHiddenTitleBar(t *testing.T) {
 		}
 	}
 
+	// A new height of the title bar reaches the window controls and the page.
+	w.SetTitleBarHeight(52)
+	switch runtime.GOOS {
+	case "windows", "linux":
+		eventually(t, "the room of the new title bar height", func() bool { return room(w)[0] == "52px" })
+		if got := w.TitleBar().Height; got != 52 {
+			t.Errorf("TitleBar().Height = %d after SetTitleBarHeight(52)", got)
+		}
+	}
+	w.SetTitleBarHeight(40)
+
 	// The page of a window with its title bar hears nothing.
 	plain := newWindow(t, mygo.WindowOptions{Width: 300, Height: 200})
 	plain.Page().LoadHTML("<p>title bar</p>", "")

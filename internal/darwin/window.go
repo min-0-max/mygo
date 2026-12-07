@@ -1422,6 +1422,10 @@ func (w *window) effectState() uintptr {
 // page's too.
 func (w *window) SetWindowButtonsTheme(string) {}
 
+// SetTitleBarHeight changes nothing: TitleBarHeight is of Windows and Linux,
+// and the traffic lights keep the title bar of the window.
+func (w *window) SetTitleBarHeight(int) {}
+
 // SetVibrancyTint tints the glass, nil to remove the tint. Other
 // materials take none.
 func (w *window) SetVibrancyTint(c *platform.Color) {
