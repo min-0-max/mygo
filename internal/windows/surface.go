@@ -177,6 +177,15 @@ type surface struct {
 	// frame of a window hidden, which no WM_PAINT asks for, is posted
 	// (drawHidden).
 	drawn, cloaked, hiddenFrame bool
+	// hiddenTimer tells that timerHidden runs to draw the next frame of a
+	// window hidden that draws its frames there (drawHiddenSoon),
+	// lastHidden is when the last such frame began, hiddenInterval the
+	// refresh interval that spaced it, and hiddenFirings the firings of
+	// the timer.
+	hiddenTimer    bool
+	lastHidden     time.Time
+	hiddenInterval time.Duration
+	hiddenFirings  int
 
 	// bg is the content's background (SetBackground), and bgBrush a brush
 	// of it while it is opaque, which fills what the window shows beyond
@@ -282,9 +291,15 @@ func (s *surface) Size() (float64, float64, float64) {
 
 func (s *surface) RequestFrame() {
 	procInvalidateRectW.Call(s.hwnd, 0, 0)
-	if !s.drawn && !s.hiddenFrame && !s.w.IsVisible() {
-		s.hiddenFrame = true
-		s.w.b.post(s.drawHidden)
+	switch {
+	case s.w.IsVisible():
+	case !s.drawn:
+		if !s.hiddenFrame {
+			s.hiddenFrame = true
+			s.w.b.post(s.drawHidden)
+		}
+	case s.w.opts.DrawWhileOccluded:
+		s.drawHiddenSoon()
 	}
 }
 
@@ -298,10 +313,15 @@ func (s *surface) RequestFrame() {
 // makes it ready to show (OnReadyToShow) and shows as the window does,
 // from the swap chain. Should no frame show in a window shown, it shows
 // once timerUncloak fires, uncloakAfter later, which needs the main thread
-// to be idle meanwhile: drawing a frame never lets it fire.
+// to be idle meanwhile: drawing a frame never lets it fire. The frames
+// that a window hidden asks for after its first, which it draws there
+// (DrawWhileOccluded), are drawn from timerHidden, one refresh after the
+// last began (drawHiddenSoon): no WM_PAINT asks for them, and the swap
+// chain of a window that shows nowhere does not pace them.
 const (
 	dwmwaCloak   = 13 // DWMWA_CLOAK
 	timerUncloak = 3  // the surface's timer that shows a window still cloaked
+	timerHidden  = 5  // the surface's timer that draws a frame of a window hidden
 )
 
 var uncloakAfter = time.Second
@@ -363,6 +383,61 @@ func (s *surface) drawHidden() {
 	s.send(platform.SurfaceEvent{Kind: platform.SurfaceFrame})
 }
 
+// drawHiddenSoon has timerHidden draw the frame that a window hidden asks
+// for one refresh after the last such frame began, or at once when that
+// passed: the refresh interval of the monitor that holds the window, else
+// the one at which DWM composes, else none.
+func (s *surface) drawHiddenSoon() {
+	if s.hiddenTimer {
+		return
+	}
+	if hz := s.RefreshRate(); hz > 0 {
+		s.hiddenInterval = time.Duration(float64(time.Second) / hz)
+	} else {
+		s.hiddenInterval = compositionInterval()
+	}
+	delay := max(s.hiddenInterval-time.Since(s.lastHidden), 0)
+	// SetTimer raises a time under USER_TIMER_MINIMUM, 10 ms, to it. The
+	// timer repeats until drawHiddenFrame kills it.
+	procSetTimer.Call(s.hwnd, timerHidden, uintptr((delay+time.Millisecond-1)/time.Millisecond), 0)
+	s.hiddenTimer = true
+}
+
+// drawHiddenFrame draws the frame that a window hidden asked for, as
+// drawHidden draws the first one: it shows from the swap chain once the
+// window shows, and a presentation notice waiting for it hears that it
+// presented. A window that shows by then draws it in WM_PAINT.
+func (s *surface) drawHiddenFrame() {
+	procKillTimer.Call(s.hwnd, timerHidden)
+	s.hiddenTimer = false
+	s.hiddenFirings++
+	switch {
+	case s.w.closed || s.w.b.surfaces[s.hwnd] != s:
+	case s.w.IsVisible():
+		s.RequestFrame()
+	default:
+		s.lastHidden = time.Now()
+		s.send(platform.SurfaceEvent{Kind: platform.SurfaceFrame})
+	}
+}
+
+// compositionInterval returns the interval at which DWM composes the
+// screen, and 0 when it tells none.
+func compositionInterval() time.Duration {
+	// DWM_TIMING_INFO, packed: its size, then the refresh rate's numerator
+	// and denominator.
+	var info [292]byte
+	*(*uint32)(unsafe.Pointer(&info[0])) = uint32(len(info))
+	if hr, _, _ := procDwmGetCompositionTimingInfo.Call(0, uintptr(unsafe.Pointer(&info[0]))); int32(hr) < 0 {
+		return 0
+	}
+	num, den := *(*uint32)(unsafe.Pointer(&info[4])), *(*uint32)(unsafe.Pointer(&info[8]))
+	if num == 0 || den == 0 {
+		return 0
+	}
+	return time.Duration(float64(time.Second) * float64(den) / float64(num))
+}
+
 // FramesAtOnce marks that RequestFrame paints at once, not at the display's
 // next refresh (platform.ImmediateFrameSurface).
 func (s *surface) FramesAtOnce() {}
@@ -370,7 +445,13 @@ func (s *surface) FramesAtOnce() {}
 // FrameNow draws a frame at once, for one the content left to draw until
 // the swap chain had room for it.
 func (s *surface) FrameNow() {
-	if !s.w.closed {
+	switch {
+	case s.w.closed:
+	case !s.w.IsVisible() && s.drawn && s.w.opts.DrawWhileOccluded:
+		// No WM_PAINT comes for a window hidden (drawHiddenFrame).
+		s.lastHidden = time.Now()
+		s.send(platform.SurfaceEvent{Kind: platform.SurfaceFrame})
+	default:
 		s.drawNow()
 	}
 }
@@ -711,6 +792,10 @@ func (s *surface) message(hwnd uintptr, m uint32, wp, lp uintptr) (uintptr, bool
 	case wmTimer:
 		if wp == timerUncloak {
 			s.uncloak()
+			return 0, true
+		}
+		if wp == timerHidden {
+			s.drawHiddenFrame()
 			return 0, true
 		}
 		if wp == timerWebView {
