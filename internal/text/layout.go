@@ -1524,6 +1524,9 @@ func line(p Params, text []rune, sl shapedLine, offset int, rtl bool, m lineMetr
 		for k, g := range run.glyphs {
 			if g.Cluster < 0 { // the ellipsis
 				g.Cluster = line.End
+				if p.EllipsisStart {
+					g.Cluster = line.Start
+				}
 			} else {
 				if g.Cluster >= trim && g.Cluster < sl.end {
 					continue
@@ -1631,7 +1634,8 @@ var ellipsis = []rune{'…'}
 
 // ellipsize lays out the paragraph text from rune start on one line ending
 // with an ellipsis: as many of its graphemes as fit width with it (all of
-// them for 0).
+// them for 0). With Params.EllipsisStart the line starts with the ellipsis
+// and holds as many of the last graphemes as fit.
 func (s *System) ellipsize(text []rune, spans []Span, start int, p Params, width float32, rtl bool) shapedLine {
 	e := s.engine()
 	rest := text[start:]
@@ -1640,7 +1644,8 @@ func (s *System) ellipsize(text []rune, spans []Span, start int, p Params, width
 	if p.Ellipsis != "" {
 		mark = []rune(p.Ellipsis)
 	}
-	cut := len(rest)
+	// The line holds rest[from:cut].
+	from, cut := 0, len(rest)
 	if width > 0 {
 		key := markKey{style: p.Style, mark: p.Ellipsis, rtl: rtl}
 		ellipsis, ok := s.marks[key]
@@ -1673,7 +1678,35 @@ func (s *System) ellipsize(text []rune, spans []Span, start int, p Params, width
 		// The padding of the spans' pieces before the cut, and the span of
 		// the last, which the ellipsis ends.
 		pads, k := padded(restSpans), -1
-		for cut < len(rest) {
+		if p.EllipsisStart {
+			// The graphemes from the end, the padding of the spans' pieces
+			// after the cut, and the span of the first, which the ellipsis
+			// starts.
+			from = len(rest)
+			for i := len(b.graphemes) - 1; i >= 0 && from > 0; i-- {
+				prev := b.graphemes[i]
+				if prev >= from {
+					continue
+				}
+				gw := float32(0)
+				for _, a := range advances[prev:from] {
+					gw += a
+				}
+				j := k
+				if pads {
+					if j = spanIndex(restSpans, prev); j != k {
+						gw += padOf(restSpans, k) + padOf(restSpans, j)
+					}
+				}
+				if w+gw+padOf(restSpans, j)+ellipsis > width {
+					break
+				}
+				w += gw
+				k = j
+				from = prev
+			}
+		}
+		for !p.EllipsisStart && cut < len(rest) {
 			next := b.NextGrapheme(cut)
 			gw := float32(0)
 			for _, a := range advances[cut:next] {
@@ -1692,6 +1725,12 @@ func (s *System) ellipsize(text []rune, spans []Span, start int, p Params, width
 			k = j
 			cut = next
 		}
+	}
+	if p.EllipsisStart {
+		for from < len(rest) && unicode.IsSpace(rest[from]) {
+			from++
+		}
+		return s.ellipsizeStart(rest, restSpans, start, from, mark, p, rtl)
 	}
 	for cut > 0 && unicode.IsSpace(rest[cut-1]) {
 		cut--
@@ -1712,6 +1751,36 @@ func (s *System) ellipsize(text []rune, spans []Span, start int, p Params, width
 					g.Cluster = -1
 				} else {
 					g.Cluster += start
+				}
+			}
+			out.runs = append(out.runs, run)
+		}
+	}
+	return out
+}
+
+// ellipsizeStart shapes the line that starts with the ellipsis mark and
+// holds rest[from:], the end of the paragraph text that starts at rune
+// start.
+func (s *System) ellipsizeStart(rest []rune, restSpans []Span, start, from int, mark []rune, p Params, rtl bool) shapedLine {
+	t := append(append(s.ellipsized[:0], mark...), rest[from:]...)
+	s.ellipsized = t
+	out := shapedLine{start: start + from, end: start + len(rest)}
+	// The ellipsis takes the style of the text it starts.
+	tSpans := spansIn(restSpans, from, len(rest))
+	for i := range tSpans {
+		tSpans[i].End += len(mark)
+	}
+	// Rune i of t is rune at+i of the paragraph, but for the ellipsis.
+	at, n := start+from-len(mark), len(mark)
+	for _, l := range s.engine().shape(t, p.Style, tSpans, 0, rtl, false) {
+		for _, run := range l.runs {
+			run.start, run.end = at+max(run.start, n), at+max(run.end, n)
+			for i := range run.glyphs {
+				if g := &run.glyphs[i]; g.Cluster < n {
+					g.Cluster = -1
+				} else {
+					g.Cluster += at
 				}
 			}
 			out.runs = append(out.runs, run)
