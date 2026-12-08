@@ -909,6 +909,8 @@ func (w *window) cleanup() {
 		w.controller, w.webview, w.settings = 0, 0, 0
 	}
 	w.b.menus.drop(w.owner)
+	// The property names no menu once the window is gone.
+	w.publishMenu()
 	// Windows destroys the menu bar on the window, not one hidden off it.
 	if w.hmenu != 0 && !w.menuShown() {
 		procDestroyMenu.Call(w.hmenu)

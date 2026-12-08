@@ -26,6 +26,8 @@ type Backend struct {
 	appHwnd uintptr // hidden window receiving app level messages
 	// windowShow is AppOptions.WindowShow.
 	windowShow func(window uintptr)
+	// windowMenuProperty is AppOptions.WindowMenuProperty.
+	windowMenuProperty string
 
 	running bool
 
@@ -149,6 +151,7 @@ func (b *Backend) Init(h platform.AppHandler, opts platform.AppOptions) error {
 	b.h = h
 	b.name = opts.Name
 	b.windowShow = opts.WindowShow
+	b.windowMenuProperty = opts.WindowMenuProperty
 	theBackend = b
 	procCoInitializeEx.Call(0, coinitApartmentThreaded)
 	if has(procSetProcessDpiAwarenessContext) {

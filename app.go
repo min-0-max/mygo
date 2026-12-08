@@ -69,6 +69,7 @@ type Application struct {
 	// SetNotificationDelegate(false).
 	noSelfActivation       bool
 	windowShow             func(window uintptr)
+	windowMenuProperty     string
 	noSignalQuit           bool
 	noNotificationDelegate bool
 
@@ -148,6 +149,7 @@ func (a *Application) start() error {
 		DMABUFRenderer:         string(a.dmabuf),
 		NoSelfActivation:       a.noSelfActivation,
 		WindowShow:             a.windowShow,
+		WindowMenuProperty:     a.windowMenuProperty,
 		NoNotificationDelegate: a.noNotificationDelegate,
 		RunLoop:                runLoop,
 		WorkerQuery:            workerQuery,
@@ -518,6 +520,19 @@ func (a *Application) SetSelfActivation(on bool) {
 func (a *Application) SetWindowShow(show func(window uintptr)) {
 	a.mu.Lock()
 	a.windowShow = show
+	a.mu.Unlock()
+}
+
+// SetWindowMenuProperty sets the name of the window property under which
+// each window holds the handle of its menu, an HMENU, on Windows: the
+// window holds it from each install of its menu, also while it shows no
+// menu bar, as a window with a hidden title bar does, so another library
+// reads the menu and runs an item by sending WM_COMMAND with its id to the
+// window. An empty name, the default, sets no property. Call it before
+// Run; other systems ignore it.
+func (a *Application) SetWindowMenuProperty(name string) {
+	a.mu.Lock()
+	a.windowMenuProperty = name
 	a.mu.Unlock()
 }
 

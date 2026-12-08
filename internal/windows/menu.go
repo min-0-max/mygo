@@ -220,9 +220,26 @@ func (w *window) installMenu(m *platform.Menu) {
 		w.hmenu = w.b.buildMenu(m, true, w.owner, w.accels, dpiOf(w.hwnd))
 	}
 	w.attachMenu()
+	w.publishMenu()
 	if old != 0 {
 		procDestroyMenu.Call(old)
 	}
+}
+
+// publishMenu puts the menu of the window under the window property
+// AppOptions.WindowMenuProperty, also while the window shows no menu bar,
+// or takes the property off a window without a menu. It does nothing
+// without the option.
+func (w *window) publishMenu() {
+	if w.b.windowMenuProperty == "" {
+		return
+	}
+	name := uintptr(unsafe.Pointer(u16(w.b.windowMenuProperty)))
+	if w.hmenu == 0 || w.closed {
+		procRemovePropW.Call(w.hwnd, name)
+		return
+	}
+	procSetPropW.Call(w.hwnd, name, w.hmenu)
 }
 
 // menuShown reports whether the menu bar is on the window. One that hides
