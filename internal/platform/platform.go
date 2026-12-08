@@ -191,6 +191,13 @@ type AppOptions struct {
 	// SW_SHOW and SetForegroundWindow for a window without a parent that
 	// does not show maximized. Only meaningful on macOS and Windows.
 	WindowShow func(window uintptr)
+	// WindowMenuProperty, when set, is the name of the window property
+	// under which each window holds the handle of its menu (an HMENU) from
+	// each install of the menu, also while the window shows no menu bar,
+	// as a window without a caption, so another library reads the menu and
+	// runs an item with WM_COMMAND to the window. Only meaningful on
+	// Windows.
+	WindowMenuProperty string
 	// NoNotificationDelegate keeps the backend from setting the delegate of
 	// the notification center, which the application sets: the backend
 	// then neither shows notifications while the application is in front
