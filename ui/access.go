@@ -156,6 +156,9 @@ const (
 	//	})
 	RoleDeletion
 	RoleInsertion
+	// RoleParagraph is a paragraph of text, as HTML's p and ARIA's
+	// paragraph. It takes no Label: the text inside it is what it holds.
+	RoleParagraph
 )
 
 // tabular reports whether elements of a role hold rows of cells: tables,
@@ -192,7 +195,7 @@ func (e *node) Mixed() *node {
 // Expanded tells assistive technology whether what the element opens
 // shows, as the popup of a button or the section below a header.
 func (e *node) Expanded(open bool) *node {
-	e.expanded = open
+	e.expanded, e.expandedStated = open, true
 	return e
 }
 
@@ -551,6 +554,8 @@ func (e *node) accessRole() (platform.AccessRole, bool) {
 		return platform.RoleDeletion, true
 	case RoleInsertion:
 		return platform.RoleInsertion, true
+	case RoleParagraph:
+		return platform.RoleParagraph, true
 	default:
 		return platform.AccessRole(e.role - RoleGroup), true
 	}
@@ -590,7 +595,7 @@ func leafRole(r platform.AccessRole) bool {
 		platform.RoleTabList, platform.RoleTable, platform.RoleRow, platform.RoleCell, platform.RoleColumnHeader, platform.RoleRowHeader, platform.RoleTree,
 		platform.RoleListItem, platform.RoleToolbar, platform.RoleRadioGroup, platform.RoleMenu, platform.RoleMenuBar, platform.RoleHeading, platform.RoleNavigation,
 		platform.RoleRegion, platform.RoleLog, platform.RoleTimer, platform.RoleAlert, platform.RoleSearch,
-		platform.RoleArticle, platform.RoleGrid, platform.RoleTreeGrid, platform.RoleDeletion, platform.RoleInsertion:
+		platform.RoleArticle, platform.RoleGrid, platform.RoleTreeGrid, platform.RoleDeletion, platform.RoleInsertion, platform.RoleParagraph:
 		return false
 	}
 	return true
@@ -931,6 +936,9 @@ func (rt *engine) accessDetails(e *node, n *platform.AccessNode) {
 	}
 	if e.expanded {
 		n.States |= platform.AccessExpanded
+	}
+	if e.expandedStated {
+		n.States |= platform.AccessExpandedStated
 	}
 	if e.expandable {
 		n.States |= platform.AccessExpandable

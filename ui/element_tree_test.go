@@ -402,3 +402,54 @@ func findElementByText(t *testing.T, tree []ElementNode, text string) ElementNod
 	}
 	return n
 }
+
+// TestElementTreeReportsTheStatesOfAnElement checks that the element tree reports the level of a heading, whether a radio is
+// checked and whether a button that opens a list holds it open, as assistive technology reads them, and reports none of them for an
+// element that states none (docs/spec/exposure.md#window-snapshot of soksak).
+func TestElementTreeReportsTheStatesOfAnElement(t *testing.T) {
+	tt := NewTester(func(c *Context) {
+		Column(c).Fill().Children(func() {
+			Text(c, "heading").Role(RoleHeading).Level(2)
+			Button(c, "on").Role(RoleRadio).Checked(true)
+			Button(c, "off").Role(RoleRadio).Checked(false)
+			Button(c, "open").Expanded(true)
+			Button(c, "closed").Expanded(false)
+			Button(c, "plain")
+		})
+	}, 300, 300)
+	tree := tt.ElementTree()
+	if got := findElementByText(t, tree, "heading"); got.Level != 2 {
+		t.Errorf("the heading reads the level %d, want 2", got.Level)
+	}
+	for label, want := range map[string]bool{"on": true, "off": false} {
+		if got := findElement(t, tree, label); got.Checked == nil || *got.Checked != want {
+			t.Errorf("the radio %s reads checked %v, want %v", label, got.Checked, want)
+		}
+	}
+	for label, want := range map[string]bool{"open": true, "closed": false} {
+		if got := findElement(t, tree, label); got.Expanded == nil || *got.Expanded != want {
+			t.Errorf("the button %s reads expanded %v, want %v", label, got.Expanded, want)
+		}
+	}
+	if got := findElement(t, tree, "plain"); got.Level != 0 || got.Checked != nil || got.Expanded != nil {
+		t.Errorf("the plain button reads %+v, want no level, no checked and no expanded", got)
+	}
+}
+
+// TestElementTreeReportsAParagraph checks that a text of the role paragraph reads as a paragraph in the element tree, which holds its
+// text, as a page reads its p, and that a plain text stays a text.
+func TestElementTreeReportsAParagraph(t *testing.T) {
+	tt := NewTester(func(c *Context) {
+		Column(c).Fill().Children(func() {
+			Text(c, "a paragraph").Role(RoleParagraph)
+			Text(c, "a text")
+		})
+	}, 300, 200)
+	tree := tt.ElementTree()
+	if got := findElementByText(t, tree, "a paragraph"); got.Role != RoleParagraph {
+		t.Errorf("the paragraph reads the role %v, want RoleParagraph", got.Role)
+	}
+	if got := findElementByText(t, tree, "a text"); got.Role != RoleText {
+		t.Errorf("the text reads the role %v, want RoleText", got.Role)
+	}
+}
