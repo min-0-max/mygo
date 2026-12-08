@@ -983,3 +983,29 @@ func TestBackgroundThrottlingOff(hwnd uintptr, webView bool) (off bool, settings
 	}
 	return theBackend.envUnthrottled, 1
 }
+
+// TestCaptionElements returns the windows of the class BUTTON in the window
+// controls of a window with a hidden title bar, left to right, through which
+// UI Automation reads the controls as buttons.
+func TestCaptionElements(hwnd uintptr) []uintptr {
+	const gwChild, gwHwndNext = 5, 2
+	w := theBackend.windows[hwnd]
+	if w == nil || w.caption == nil {
+		return nil
+	}
+	var elements []uintptr
+	for e, _, _ := procGetNextWindow.Call(w.caption.buttons, gwChild); e != 0; e, _, _ = procGetNextWindow.Call(e, gwHwndNext) {
+		var class [16]uint16
+		n, _, _ := user32.NewProc("GetClassNameW").Call(e, uintptr(unsafe.Pointer(&class[0])), uintptr(len(class)))
+		if strings.EqualFold(syscall.UTF16ToString(class[:n]), "Button") {
+			elements = append(elements, e)
+		}
+	}
+	slices.SortFunc(elements, func(a, b uintptr) int {
+		var ra, rb rect
+		procGetWindowRect.Call(a, uintptr(unsafe.Pointer(&ra)))
+		procGetWindowRect.Call(b, uintptr(unsafe.Pointer(&rb)))
+		return int(ra.Left - rb.Left)
+	})
+	return elements
+}
