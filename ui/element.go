@@ -321,6 +321,8 @@ type layoutStyle struct {
 	pretty     bool
 	keepSpaces bool
 	ellipsis   string
+	// ellipsisStart cuts the text at its start (EllipsisStart).
+	ellipsisStart bool
 }
 
 // Element is a node of a frame's user interface. The functions that create
@@ -1915,6 +1917,12 @@ func (e *node) PreserveSpaces() *node { e.keepSpaces = true; return e }
 // Ellipsis sets what ends text that MaxLines or SingleLine cuts, "…" by
 // default.
 func (e *node) Ellipsis(s string) *node { e.ellipsis = s; return e }
+
+// EllipsisStart cuts text that MaxLines or SingleLine cuts at its start
+// instead of its end: the last line shows the ellipsis and then as much
+// of the end of the text as fits, as a path cut short keeps its file
+// name.
+func (e *node) EllipsisStart() *node { e.ellipsisStart = true; return e }
 
 // Label names the element for assistive technology and for finding it in
 // tests, when its text does not.
