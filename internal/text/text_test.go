@@ -616,6 +616,35 @@ func TestEllipsis(t *testing.T) {
 	}
 }
 
+// TestEllipsisStart checks that a text cut at its start shows the
+// ellipsis and then the end of the text, on the last line MaxLines keeps.
+func TestEllipsisStart(t *testing.T) {
+	s := Shared()
+	const path = "/home/user/projects/app/src/components/main.go"
+	l := s.Layout(Params{Text: path, Style: Style{Size: 16}, Width: 120, MaxLines: 1, EllipsisStart: true})
+	if !l.Truncated || len(l.Lines) != 1 {
+		t.Fatalf("truncated %v, %d lines", l.Truncated, len(l.Lines))
+	}
+	line := l.Lines[0]
+	if len(line.Glyphs) < 2 || line.Width > 120 || line.Start == 0 || line.End != len(l.Runes) {
+		t.Fatalf("%d glyphs, %v wide, runes %d to %d of %d", len(line.Glyphs), line.Width, line.Start, line.End, len(l.Runes))
+	}
+	if g := line.Glyphs[0]; g.Runes != 0 || g.Cluster != line.Start {
+		t.Errorf("the first glyph is %+v, not the ellipsis at rune %d", g, line.Start)
+	}
+	if g := line.Glyphs[len(line.Glyphs)-1]; g.Cluster != len(l.Runes)-1 {
+		t.Errorf("the last glyph is %+v, not the last rune %d", g, len(l.Runes)-1)
+	}
+	if shown := string(l.Runes[line.Start:line.End]); !strings.HasSuffix(path, shown) || !strings.HasSuffix(shown, "main.go") {
+		t.Errorf("the line shows %q", shown)
+	}
+	// Two lines: the first starts the text, the last ends it.
+	l = s.Layout(Params{Text: path, Style: Style{Size: 16}, Width: 120, MaxLines: 2, EllipsisStart: true})
+	if !l.Truncated || len(l.Lines) != 2 || l.Lines[0].Start != 0 || l.Lines[1].End != len(l.Runes) || l.Lines[1].Glyphs[0].Runes != 0 {
+		t.Errorf("truncated %v, %d lines: %+v", l.Truncated, len(l.Lines), l.Lines)
+	}
+}
+
 func TestColorEmoji(t *testing.T) {
 	if runtime.GOOS != "windows" && runtime.GOOS != "darwin" {
 		t.Skip("emoji fonts vary")
