@@ -90,6 +90,11 @@ type Params struct {
 	// Ellipsis ("…" when empty); 0 is unlimited.
 	MaxLines int
 	Ellipsis string
+	// EllipsisStart cuts the last line that MaxLines keeps at its start
+	// instead of its end: the line shows Ellipsis and then as much of the
+	// end of the text as fits Width, as a path cut short keeps its file
+	// name.
+	EllipsisStart bool
 	// NoWrap breaks lines only at newlines, aligning them within Width
 	// all the same.
 	NoWrap bool

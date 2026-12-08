@@ -4950,6 +4950,20 @@ func (_handle Element) Ellipsis(s string) Element {
 	return wrapElement(_node.Ellipsis(s))
 }
 
+// EllipsisStart cuts text that MaxLines or SingleLine cuts at its start
+// instead of its end: the last line shows the ellipsis and then as much
+// of the end of the text as fits, as a path cut short keeps its file
+// name.
+func (_handle Element) EllipsisStart() Element {
+	_node := _handle.node()
+	if _node == nil {
+		return Element{}
+	}
+	_ctx := _node.c
+	_ = _ctx
+	return wrapElement(_node.EllipsisStart())
+}
+
 func (_handle Element) End(v float32) Element {
 	_node := _handle.node()
 	if _node == nil {
