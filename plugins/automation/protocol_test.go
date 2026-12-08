@@ -350,7 +350,7 @@ func TestNames(t *testing.T) {
 	if len(roleNames) != int(platform.RoleInsertion)+1 {
 		t.Errorf("%d role names for %d roles", len(roleNames), platform.RoleInsertion+1)
 	}
-	if platform.AccessStates(1)<<(len(stateNames)-1) != platform.AccessHorizontal {
+	if platform.AccessStates(1)<<(len(stateNames)-1) != platform.AccessExpandedStated {
 		t.Errorf("%d state names", len(stateNames))
 	}
 	if platform.AccessActions(1)<<(len(actionNames)-1) != platform.ActionExpand {

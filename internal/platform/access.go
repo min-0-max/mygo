@@ -323,6 +323,9 @@ const (
 	// is neither AccessVertical nor AccessHorizontal runs across; other
 	// elements then have no orientation.
 	AccessHorizontal
+	// AccessExpandedStated is set on an element that states whether what it opens shows (Element.Expanded), shown or not, as ARIA's
+	// aria-expanded is present with true or false; AccessExpanded tells which.
+	AccessExpandedStated
 )
 
 // AccessPopup is the kind of popup an element opens, as ARIA's

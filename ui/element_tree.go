@@ -46,6 +46,14 @@ type ElementNode struct {
 	FontWeight int
 	// Radius is the corner radius of the element as Radius stores it, one value for each corner.
 	Radius [4]float32
+	// Level is the rank of a heading, from 1 for the highest, or how deep an item of a tree is, from 1 at the top (Element.Level),
+	// and 0 for an element without a level.
+	Level int
+	// Checked is whether a check box, a switch, a radio or a menu item of a choice is on (Element.Checked), and nil for an element
+	// that is none of them. Expanded is whether what the element opens shows (Element.Expanded), and nil for an element that opens
+	// nothing. Assistive technology reads both, so a check of the element tree reads them without the accessibility tree.
+	Checked  *bool
+	Expanded *bool
 	// Children are the elements inside it, in order.
 	Children []ElementNode
 }
@@ -216,6 +224,9 @@ func (rt *engine) elementTree() []ElementNode {
 				FontSize:   styles[n.ID].size,
 				FontWeight: styles[n.ID].weight,
 				Radius:     styles[n.ID].radius,
+				Level:      n.Level,
+				Checked:    checkedOf(n),
+				Expanded:   expandedOf(n),
 				Children:   build(children[i]),
 			}
 		}
@@ -285,4 +296,24 @@ func (rt *engine) elementKeys() map[uint64]any {
 	}
 	walk(rt.c.root)
 	return keys
+}
+
+// checkedOf returns whether the accessibility node n, a check box, a switch, a radio or a menu item of a choice, is on, and nil for a
+// node of another role.
+func checkedOf(n platform.AccessNode) *bool {
+	switch n.Role {
+	case platform.RoleCheckBox, platform.RoleSwitch, platform.RoleRadio, platform.RoleMenuItemCheckBox, platform.RoleMenuItemRadio:
+		on := n.States&platform.AccessChecked != 0
+		return &on
+	}
+	return nil
+}
+
+// expandedOf returns whether what the accessibility node n opens shows, and nil for a node that opens nothing.
+func expandedOf(n platform.AccessNode) *bool {
+	if n.States&(platform.AccessExpandable|platform.AccessExpanded|platform.AccessExpandedStated) == 0 {
+		return nil
+	}
+	open := n.States&platform.AccessExpanded != 0
+	return &open
 }

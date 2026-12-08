@@ -639,6 +639,8 @@ type node struct {
 	// marks one with children.
 	level      int
 	expandable bool
+	// expandedStated marks an element that states expanded, shown or not (Expanded).
+	expandedStated bool
 	// chooseMany marks a GridView choosing several items, or an element
 	// whose items are (Multiselectable), and gridFit is how many columns
 	// a GridView's items took.

@@ -192,7 +192,7 @@ func (e *node) Mixed() *node {
 // Expanded tells assistive technology whether what the element opens
 // shows, as the popup of a button or the section below a header.
 func (e *node) Expanded(open bool) *node {
-	e.expanded = open
+	e.expanded, e.expandedStated = open, true
 	return e
 }
 
@@ -931,6 +931,9 @@ func (rt *engine) accessDetails(e *node, n *platform.AccessNode) {
 	}
 	if e.expanded {
 		n.States |= platform.AccessExpanded
+	}
+	if e.expandedStated {
+		n.States |= platform.AccessExpandedStated
 	}
 	if e.expandable {
 		n.States |= platform.AccessExpandable

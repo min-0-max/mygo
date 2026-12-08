@@ -39,7 +39,7 @@ var stateNames = [...]string{
 	"multiline", "password", "readOnly", "selectable", "offscreen",
 	"multiselectable", "segment", "search", "invalid", "sortAscending",
 	"sortDescending", "expandable", "vertical", "busy", "sortOther",
-	"horizontal",
+	"horizontal", "expandedStated",
 }
 
 // actionNames are the names of platform.AccessActions' bits, from the
