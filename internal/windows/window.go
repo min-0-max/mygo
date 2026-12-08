@@ -1074,7 +1074,7 @@ func (w *window) SetClosable(v bool) {
 	}
 	procEnableMenuItem.Call(menu, scClose, flags)
 	if w.caption != nil {
-		w.caption.paint()
+		w.caption.layout()
 	}
 }
 

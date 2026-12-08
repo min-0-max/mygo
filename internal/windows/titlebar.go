@@ -7,6 +7,8 @@ import (
 	"log"
 	"math"
 	"strings"
+	"sync"
+	"syscall"
 	"unsafe"
 
 	"github.com/egoist/mygo/internal/bridge"
@@ -27,6 +29,15 @@ import (
 //     runs the buttons from the non-client mouse messages that follow.
 //   - The top edge (newTopEdge), which every resizable window without a
 //     caption has, frameless ones too, along the rest of the top.
+//
+// The buttons' window holds a child window of the class BUTTON over each
+// button, named after what it does and disabled when the window does not do
+// it, which is how UI Automation and screen readers find the buttons as they
+// find the system's caption buttons. The children draw nothing: they are
+// owner-drawn, and the drawing draws nothing (a layered window shows no
+// child windows either). Their hit test passes the pointer to the buttons'
+// window, and a BM_CLICK, which the Invoke pattern sends, runs the button as
+// a click does (placeElements).
 //
 // Pages keep clear of the buttons with the --mygo-titlebar-* CSS variables
 // (Window.TitleBar).
@@ -64,6 +75,21 @@ func (b captionButton) glyph(maximized bool) uint16 {
 }
 
 // hitTest is the code WM_NCHITTEST answers over the button.
+// name is the name of the button to UI Automation, as the system names its
+// caption buttons.
+func (b captionButton) name(maximized bool) string {
+	switch b {
+	case buttonMinimize:
+		return "Minimize"
+	case buttonMaximize:
+		if maximized {
+			return "Restore"
+		}
+		return "Maximize"
+	}
+	return "Close"
+}
+
 func (b captionButton) hitTest() uintptr {
 	switch b {
 	case buttonMinimize:
@@ -94,6 +120,10 @@ type captionBar struct {
 	// comp shows the buttons in a window without a redirection bitmap,
 	// where UpdateLayeredWindow cannot (compositor.go); nil otherwise.
 	comp *compositor
+	// elements are the BUTTON windows over the shown buttons, and names
+	// their names.
+	elements []uintptr
+	names    []string
 }
 
 func newCaptionBar(w *window) *captionBar {
@@ -211,6 +241,7 @@ func (c *captionBar) layout() {
 	}
 	// HWND_TOP (0): above the webview's window, created after them.
 	procSetWindowPos.Call(c.buttons, 0, uintptr(x), 0, uintptr(width), uintptr(height), swpNoActivate|show)
+	c.placeElements(toPx(captionButtonWidth, dpi), height)
 	if c.snap != 0 {
 		placeSnap(c, dpi)
 	}
@@ -318,8 +349,87 @@ func (c *captionBar) message(hwnd uintptr, m uint32, wp, lp uintptr) (uintptr, b
 		return 0, true
 	case wmNCRButtonDown, wmNCRButtonUp, wmNCRButtonDblClk:
 		return 0, true
+	case wmCommand:
+		// BN_CLICKED of an element (placeElements).
+		if i := int(wp & 0xFFFF); wp>>16 == bnClicked && lp != 0 && i < len(c.shown) {
+			c.click(c.shown[i])
+		}
+		return 0, true
+	case wmDrawItem:
+		return 1, true // the elements draw nothing
 	}
 	return 0, false
+}
+
+const (
+	bmClick          = 0x00F5
+	bnClicked        = 0
+	bsOwnerDraw      = 0x0000000B
+	htTransparent    = ^uintptr(0) // -1
+	wsExNoParentNote = 0x00000004  // WS_EX_NOPARENTNOTIFY
+)
+
+var (
+	procIsWindowEnabled = user32.NewProc("IsWindowEnabled")
+	procGetDlgCtrlID    = user32.NewProc("GetDlgCtrlID")
+	setWindowSubclass   = sync.OnceValue(func() uintptr { return commonControl("SetWindowSubclass") })
+	defSubclassProc     = sync.OnceValue(func() uintptr { return commonControl("DefSubclassProc") })
+	elementProc         = sync.OnceValue(func() uintptr { return syscall.NewCallback(elementMessage) })
+)
+
+// placeElements puts a BUTTON window over each shown button, bw pixels wide
+// and height high, named after it and enabled when the window does it.
+func (c *captionBar) placeElements(bw, height int32) {
+	for len(c.elements) > len(c.shown) {
+		procDestroyWindow.Call(c.elements[len(c.elements)-1])
+		c.elements, c.names = c.elements[:len(c.elements)-1], c.names[:len(c.names)-1]
+	}
+	maximized := c.w.IsMaximized()
+	for i, b := range c.shown {
+		name := b.name(maximized)
+		if i == len(c.elements) {
+			// The id is the index of the button. WS_EX_NOPARENTNOTIFY: the
+			// buttons' window needs no word of it.
+			e, _, _ := procCreateWindowExW.Call(wsExNoParentNote, uintptr(unsafe.Pointer(u16("BUTTON"))),
+				uintptr(unsafe.Pointer(u16(name))), wsChild|wsVisible|bsOwnerDraw, 0, 0, 0, 0, c.buttons, uintptr(i), instance(), 0)
+			if e == 0 {
+				log.Print("mygo: cannot create the element of a window control")
+				return
+			}
+			if p := setWindowSubclass(); p != 0 {
+				syscall.SyscallN(p, e, elementProc(), 1, 0)
+			}
+			c.elements, c.names = append(c.elements, e), append(c.names, name)
+		} else if c.names[i] != name {
+			procSetWindowTextW.Call(c.elements[i], uintptr(unsafe.Pointer(u16(name))))
+			c.names[i] = name
+		}
+		enable := uintptr(0)
+		if c.w.buttonEnabled(b) {
+			enable = 1
+		}
+		procEnableWindow.Call(c.elements[i], enable)
+		procSetWindowPos.Call(c.elements[i], 0, uintptr(int32(i)*bw), 0, uintptr(bw), uintptr(height), swpNoZOrder|swpNoActivate)
+	}
+}
+
+// elementMessage handles a message of an element: its hit test passes the
+// pointer to the buttons' window, under it, and its BM_CLICK runs the button
+// without the focus or the mouse capture that a BUTTON takes for a click.
+func elementMessage(hwnd, m, wp, lp, _, _ uintptr) uintptr {
+	switch uint32(m) {
+	case wmNCHitTest:
+		return htTransparent
+	case bmClick:
+		if on, _, _ := procIsWindowEnabled.Call(hwnd); on != 0 {
+			id, _, _ := procGetDlgCtrlID.Call(hwnd)
+			parent, _, _ := procGetParent.Call(hwnd)
+			procSendMessageW.Call(parent, wmCommand, id|bnClicked<<16, hwnd)
+		}
+		return 0
+	}
+	r, _, _ := syscall.SyscallN(defSubclassProc(), hwnd, m, wp, lp)
+	return r
 }
 
 // rgba is a color with straight alpha.
