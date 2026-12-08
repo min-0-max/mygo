@@ -23,6 +23,7 @@ var roleNames = [...]string{
 	"menuItemCheckBox", "menuItemRadio", "heading", "region", "log", "timer",
 	"alert", "separator", "rowHeader", "search", "article",
 	"navigation", "grid", "treeGrid", "deletion", "insertion",
+	"paragraph",
 }
 
 func roleName(r platform.AccessRole) string {

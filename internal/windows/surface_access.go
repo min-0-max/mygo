@@ -194,7 +194,7 @@ var uiaControlTypes = map[platform.AccessRole]int32{
 	platform.RoleRegion: 50026, platform.RoleLog: 50026, platform.RoleTimer: 50026, platform.RoleAlert: 50026,
 	platform.RoleSeparator: 50038, platform.RoleRowHeader: 50035, platform.RoleSearch: 50026,
 	platform.RoleArticle: 50026, platform.RoleGrid: 50028, platform.RoleTreeGrid: 50028, // DataGrid
-	platform.RoleDeletion: 50020, platform.RoleInsertion: 50020,
+	platform.RoleDeletion: 50020, platform.RoleInsertion: 50020, platform.RoleParagraph: 50020,
 }
 
 // ariaRoles are the ARIA roles of nodes whose control type does not say
@@ -205,7 +205,7 @@ var ariaRoles = map[platform.AccessRole]string{
 	platform.RoleTimer: "timer", platform.RoleAlert: "alert", platform.RoleSeparator: "separator",
 	platform.RoleRowHeader: "rowheader", platform.RoleSearch: "search", platform.RoleArticle: "article",
 	platform.RoleGrid: "grid", platform.RoleTreeGrid: "treegrid",
-	platform.RoleDeletion: "deletion", platform.RoleInsertion: "insertion",
+	platform.RoleDeletion: "deletion", platform.RoleInsertion: "insertion", platform.RoleParagraph: "paragraph",
 }
 
 // variant is VARIANT, with the value of the types used here.
@@ -1203,7 +1203,7 @@ func (e *uiaElement) property(id int, v *variant) {
 		case platform.RoleHeading:
 			str("heading")
 		case platform.RoleRegion, platform.RoleLog, platform.RoleTimer, platform.RoleAlert, platform.RoleArticle,
-			platform.RoleDeletion, platform.RoleInsertion:
+			platform.RoleDeletion, platform.RoleInsertion, platform.RoleParagraph:
 			str(ariaRoles[n.Role])
 		case platform.RoleRowHeader:
 			str("row header")

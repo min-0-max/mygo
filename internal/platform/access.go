@@ -239,6 +239,8 @@ const (
 	// ARIA's deletion and insertion, HTML's del and ins.
 	RoleDeletion
 	RoleInsertion
+	// RoleParagraph is a paragraph of text: ARIA's paragraph, HTML's p.
+	RoleParagraph
 )
 
 // Tabular reports whether nodes of a role hold rows of cells: tables,

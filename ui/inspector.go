@@ -646,6 +646,8 @@ func roleName(r Role) string {
 		return "Deletion"
 	case RoleInsertion:
 		return "Insertion"
+	case RoleParagraph:
+		return "Paragraph"
 	}
 	return ""
 }
@@ -666,6 +668,8 @@ func accessibleRole(e *node) (string, bool) {
 		return "deletion", true
 	case RoleInsertion:
 		return "insertion", true
+	case RoleParagraph:
+		return "paragraph", true
 	}
 	switch role := Role(r) + RoleGroup; role {
 	case RoleGroup:
