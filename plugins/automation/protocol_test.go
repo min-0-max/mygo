@@ -347,8 +347,8 @@ func TestMenuCaptureEvalIdle(t *testing.T) {
 }
 
 func TestNames(t *testing.T) {
-	if len(roleNames) != int(platform.RoleInsertion)+1 {
-		t.Errorf("%d role names for %d roles", len(roleNames), platform.RoleInsertion+1)
+	if len(roleNames) != int(platform.RoleParagraph)+1 {
+		t.Errorf("%d role names for %d roles", len(roleNames), platform.RoleParagraph+1)
 	}
 	if platform.AccessStates(1)<<(len(stateNames)-1) != platform.AccessExpandedStated {
 		t.Errorf("%d state names", len(stateNames))

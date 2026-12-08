@@ -435,3 +435,21 @@ func TestElementTreeReportsTheStatesOfAnElement(t *testing.T) {
 		t.Errorf("the plain button reads %+v, want no level, no checked and no expanded", got)
 	}
 }
+
+// TestElementTreeReportsAParagraph checks that a text of the role paragraph reads as a paragraph in the element tree, which holds its
+// text, as a page reads its p, and that a plain text stays a text.
+func TestElementTreeReportsAParagraph(t *testing.T) {
+	tt := NewTester(func(c *Context) {
+		Column(c).Fill().Children(func() {
+			Text(c, "a paragraph").Role(RoleParagraph)
+			Text(c, "a text")
+		})
+	}, 300, 200)
+	tree := tt.ElementTree()
+	if got := findElementByText(t, tree, "a paragraph"); got.Role != RoleParagraph {
+		t.Errorf("the paragraph reads the role %v, want RoleParagraph", got.Role)
+	}
+	if got := findElementByText(t, tree, "a text"); got.Role != RoleText {
+		t.Errorf("the text reads the role %v, want RoleText", got.Role)
+	}
+}
