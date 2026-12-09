@@ -244,6 +244,38 @@ func TestGridTrackMinimums(t *testing.T) {
 	})
 }
 
+// A Fixed track that Shrink lets shrink is v DIPs where there is room and
+// less, down to its Min, where there is not, as CSS's minmax(0, <v>px).
+func TestGridShrinkingTrack(t *testing.T) {
+	b := boxes(t, func(c *context) {
+		coreGrid(c).ColumnTracks(Fixed(100).Shrink(), Fr(1)).Width(300).Children(func() {
+			coreBox(c).Height(10).Label("a")
+			coreBox(c).Height(10).Label("b")
+		})
+		// No room: shared equally down from 100.
+		coreGrid(c).ColumnTracks(Fixed(100).Shrink(), Fixed(100).Shrink()).Width(60).Children(func() {
+			coreBox(c).Height(10).Label("c")
+			coreBox(c).Height(10).Label("d")
+		})
+		// Beside an Fr track, which takes what is left: nothing.
+		coreGrid(c).ColumnTracks(Fixed(100).Shrink(), Fr(1)).Width(60).Children(func() {
+			coreBox(c).Height(10).Label("e")
+			coreBox(c).Height(10).Label("f")
+		})
+		// Min keeps a floor: minmax(40px, 100px).
+		coreGrid(c).ColumnTracks(Fixed(100).Min(40).Shrink(), Fixed(100).Shrink()).Width(60).Children(func() {
+			coreBox(c).Height(10).Label("g")
+			coreBox(c).Height(10).Label("h")
+		})
+	}, 500, 100, "a", "b", "c", "d", "e", "f", "g", "h")
+	check(t, b, map[string]Rect{
+		"a": {0, 0, 100, 10}, "b": {100, 0, 200, 10},
+		"c": {0, 10, 30, 10}, "d": {30, 10, 30, 10},
+		"e": {0, 20, 60, 10}, "f": {60, 20, 0, 10},
+		"g": {0, 30, 50, 10}, "h": {50, 30, 10, 10},
+	})
+}
+
 // Percentages of a grid's children are of their cells, and count as
 // automatic sizes while the tracks are sized (#906).
 // A track that AutoFill repeats is repeated as many times as the room the

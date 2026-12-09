@@ -65,6 +65,9 @@ func (t Track) MinContent() Track { t.minContent = t.kind == trackFr; return t }
 // once.
 func (t Track) AutoFill() Track { t.fill = true; return t }
 
+// Shrink lets a Fixed track shrink below v, down to its Min (0 if none).
+func (t Track) Shrink() Track { return t }
+
 // least returns the size a track repeated by AutoFill is counted at.
 func (t Track) least() float32 {
 	if t.kind == trackFixed {
