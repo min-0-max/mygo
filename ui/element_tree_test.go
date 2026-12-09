@@ -453,3 +453,33 @@ func TestElementTreeReportsAParagraph(t *testing.T) {
 		t.Errorf("the text reads the role %v, want RoleText", got.Role)
 	}
 }
+
+// TestElementTreeReportsTheRoleAnElementWasGiven checks that the element tree reads the role an element was given where assistive
+// technology reads two roles as one: a list box as a list and its options as list items, as the platforms do, and a deletion, an
+// insertion and a paragraph as themselves, as a page reads its listbox, option, del, ins and p.
+func TestElementTreeReportsTheRoleAnElementWasGiven(t *testing.T) {
+	tt := NewTester(func(c *Context) {
+		Column(c).Fill().Children(func() {
+			Column(c).Role(RoleListBox).Label("choices").Children(func() {
+				Row(c).Role(RoleOption).Label("one").Children(func() { Text(c, "one") })
+			})
+			Column(c).Role(RoleList).Label("items").Children(func() {
+				Row(c).Role(RoleListItem).Label("two").Children(func() { Text(c, "two") })
+			})
+			Text(c, "removed").Role(RoleDeletion)
+			Text(c, "added").Role(RoleInsertion)
+			Text(c, "a paragraph").Role(RoleParagraph)
+		})
+	}, 300, 300)
+	tree := tt.ElementTree()
+	for label, want := range map[string]Role{"choices": RoleListBox, "one": RoleOption, "items": RoleList, "two": RoleListItem} {
+		if got := findElement(t, tree, label); got.Role != want {
+			t.Errorf("%q reads the role %v, want %v", label, got.Role, want)
+		}
+	}
+	for text, want := range map[string]Role{"removed": RoleDeletion, "added": RoleInsertion, "a paragraph": RoleParagraph} {
+		if got := findElementByText(t, tree, text); got.Role != want {
+			t.Errorf("%q reads the role %v, want %v", text, got.Role, want)
+		}
+	}
+}
