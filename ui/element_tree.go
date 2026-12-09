@@ -19,7 +19,9 @@ type ElementNode struct {
 	// Key is the key the app gave the element (Element.Key, Context.Key),
 	// nil for none.
 	Key any
-	// Role is what the element is, never RoleAuto or RoleNone.
+	// Role is what the element is, never RoleAuto or RoleNone: the role
+	// it was given, as RoleListBox and RoleOption, which assistive
+	// technology reads as a list and its items.
 	Role Role
 	// Label names the element as assistive technology reads it: its
 	// Label, or the text inside it.
@@ -191,6 +193,7 @@ func (rt *engine) elementTree() []ElementNode {
 		}
 	}
 	keys := rt.elementKeys()
+	roles := rt.elementRoles()
 	texts := rt.elementTexts()
 	styles := rt.elementStyles()
 	// Nodes come in tree order, a parent before its children.
@@ -214,7 +217,7 @@ func (rt *engine) elementTree() []ElementNode {
 			out[j] = ElementNode{
 				ID:         n.ID,
 				Key:        keys[n.ID],
-				Role:       Role(n.Role) + RoleGroup,
+				Role:       elementRole(n, roles),
 				Label:      n.Label,
 				Text:       texts[n.ID],
 				Bounds:     Rect{X: float32(n.Bounds.X), Y: float32(n.Bounds.Y), W: float32(n.Bounds.W), H: float32(n.Bounds.H)},
@@ -296,6 +299,49 @@ func (rt *engine) elementKeys() map[uint64]any {
 	}
 	walk(rt.c.root)
 	return keys
+}
+
+// elementRoles returns the role each element of the last frame was given, with the role assistive technology reads it as, by
+// element ID: a list box reads as a list and its options as list items, which the platform roles do not tell apart.
+func (rt *engine) elementRoles() map[uint64]givenRole {
+	roles := map[uint64]givenRole{}
+	var walk func(e *node)
+	walk = func(e *node) {
+		for ; e != nil; e = e.next {
+			if e.role > RoleNone {
+				if r, ok := e.accessRole(); ok {
+					roles[e.id] = givenRole{role: e.role, access: r}
+				}
+			}
+			walk(e.first)
+		}
+	}
+	walk(rt.c.root)
+	return roles
+}
+
+// givenRole is the role an element was given and the role assistive technology reads it as.
+type givenRole struct {
+	role   Role
+	access platform.AccessRole
+}
+
+// elementRole returns the role of the accessibility node n: the role its element was given while assistive technology reads it
+// as given, else the role of the platform role, as a List's row in a table reads as a row and an element of no role given reads
+// as what it does.
+func elementRole(n platform.AccessNode, roles map[uint64]givenRole) Role {
+	if g, ok := roles[n.ID]; ok && g.access == n.Role {
+		return g.role
+	}
+	switch n.Role {
+	case platform.RoleDeletion:
+		return RoleDeletion
+	case platform.RoleInsertion:
+		return RoleInsertion
+	case platform.RoleParagraph:
+		return RoleParagraph
+	}
+	return Role(n.Role) + RoleGroup
 }
 
 // checkedOf returns whether the accessibility node n, a check box, a switch, a radio or a menu item of a choice, is on, and nil for a
