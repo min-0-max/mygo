@@ -241,6 +241,9 @@ const (
 	RoleInsertion
 	// RoleParagraph is a paragraph of text: ARIA's paragraph, HTML's p.
 	RoleParagraph
+	// RoleListBox is a list of options to choose from, as ARIA's listbox;
+	// its options are RoleListItem, selected with AccessSelected.
+	RoleListBox
 )
 
 // Tabular reports whether nodes of a role hold rows of cells: tables,

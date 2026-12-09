@@ -329,7 +329,7 @@ func loadAccessNames() {
 		platform.RoleLink: {"link"}, platform.RoleCheckBox: {"check box"}, platform.RoleRadio: {"radio button"},
 		platform.RoleSwitch: {"switch", "toggle button"}, platform.RoleSlider: {"slider"},
 		platform.RoleProgress: {"progress bar"}, platform.RoleTextField: {"entry"}, platform.RoleImage: {"image"},
-		platform.RoleList: {"list"}, platform.RoleScroll: {"scroll pane"}, platform.RoleDialog: {"dialog"},
+		platform.RoleList: {"list"}, platform.RoleListBox: {"list box", "list"}, platform.RoleScroll: {"scroll pane"}, platform.RoleDialog: {"dialog"},
 		platform.RolePopup: {"popup menu"}, platform.RoleTooltip: {"tool tip"}, platform.RolePopUpButton: {"combo box"},
 		platform.RoleTabList: {"page tab list"}, platform.RoleTab: {"page tab"}, platform.RoleSplitter: {"separator"},
 		platform.RoleStatus: {"notification", "status bar"}, platform.RoleTable: {"table"}, platform.RoleRow: {"table row"},
@@ -525,7 +525,7 @@ func accessType(n platform.AccessNode) uintptr {
 
 func (an *accessNode) role() int32 {
 	r := atkRoles[an.n.Role]
-	if an.n.Role == platform.RoleList && an.n.States&platform.AccessSelectable != 0 && atkRole.listBox != 0 {
+	if (an.n.Role == platform.RoleList || an.n.Role == platform.RoleListBox) && an.n.States&platform.AccessSelectable != 0 && atkRole.listBox != 0 {
 		r = atkRole.listBox // choosing its items
 	}
 	if an.n.Role == platform.RoleTextField {

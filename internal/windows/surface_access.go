@@ -181,7 +181,7 @@ const (
 var uiaControlTypes = map[platform.AccessRole]int32{
 	platform.RoleGroup: 50026, platform.RoleText: 50020, platform.RoleButton: 50000, platform.RoleLink: 50005,
 	platform.RoleCheckBox: 50002, platform.RoleRadio: 50013, platform.RoleSwitch: 50000, platform.RoleSlider: 50015,
-	platform.RoleProgress: 50012, platform.RoleTextField: 50004, platform.RoleImage: 50006, platform.RoleList: 50008,
+	platform.RoleProgress: 50012, platform.RoleTextField: 50004, platform.RoleImage: 50006, platform.RoleList: 50008, platform.RoleListBox: 50008,
 	platform.RoleScroll: 50033, platform.RoleDialog: 50033, platform.RolePopup: 50033, platform.RoleTooltip: 50022,
 	platform.RolePopUpButton: 50003, platform.RoleTabList: 50018, platform.RoleTab: 50019, platform.RoleSplitter: 50038,
 	platform.RoleStatus: 50017, platform.RoleTable: 50036, platform.RoleRow: 50029, platform.RoleCell: 50025,
@@ -332,7 +332,7 @@ func (e *uiaElement) supports(i int) bool {
 		return false
 	case ifaceSelection:
 		// A list, table or grid choosing its rows.
-		return (n.Role == platform.RoleList || n.Role == platform.RoleTree || n.Role.Tabular()) && n.States&platform.AccessSelectable != 0
+		return (n.Role == platform.RoleList || n.Role == platform.RoleListBox || n.Role == platform.RoleTree || n.Role.Tabular()) && n.States&platform.AccessSelectable != 0
 	case ifaceGrid, ifaceTable:
 		return n.Role.Tabular()
 	case ifaceGridItem, ifaceTableItem:

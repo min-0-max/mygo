@@ -547,7 +547,7 @@ func (e *node) accessRole() (platform.AccessRole, bool) {
 		}
 		return platform.RoleListItem, true
 	case RoleListBox:
-		return platform.RoleList, true // choosing its items (accessDetails)
+		return platform.RoleListBox, true // choosing its items (accessDetails)
 	case RoleOption:
 		return platform.RoleListItem, true
 	case RoleDeletion:
@@ -591,7 +591,7 @@ func cellRole(r platform.AccessRole) bool {
 // sort button, can be reached.
 func leafRole(r platform.AccessRole) bool {
 	switch r {
-	case platform.RoleGroup, platform.RoleList, platform.RoleScroll, platform.RoleDialog, platform.RoleAlertDialog, platform.RolePopup, platform.RoleStatus,
+	case platform.RoleGroup, platform.RoleList, platform.RoleScroll, platform.RoleListBox, platform.RoleDialog, platform.RoleAlertDialog, platform.RolePopup, platform.RoleStatus,
 		platform.RoleTabList, platform.RoleTable, platform.RoleRow, platform.RoleCell, platform.RoleColumnHeader, platform.RoleRowHeader, platform.RoleTree,
 		platform.RoleListItem, platform.RoleToolbar, platform.RoleRadioGroup, platform.RoleMenu, platform.RoleMenuBar, platform.RoleHeading, platform.RoleNavigation,
 		platform.RoleRegion, platform.RoleLog, platform.RoleTimer, platform.RoleAlert, platform.RoleSearch,

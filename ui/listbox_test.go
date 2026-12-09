@@ -13,7 +13,7 @@ import (
 // selectable, selected (checked) and focusable for assistive technology.
 func listBoxDump(tree *platform.AccessTree, labels ...string) string {
 	roles := map[platform.AccessRole]string{
-		platform.RoleList: "list", platform.RoleListItem: "listitem", platform.RolePopup: "popup",
+		platform.RoleList: "list", platform.RoleListBox: "listbox", platform.RoleListItem: "listitem", platform.RolePopup: "popup",
 		platform.RoleGroup: "group", platform.RoleComboBox: "combobox", platform.RolePopUpButton: "popupbutton",
 		platform.RoleTextField: "textfield",
 	}
@@ -96,7 +96,7 @@ func TestListBoxSemantics(t *testing.T) {
 	// no focus of their own: the text area keeps it.
 	tt.Click("message")
 	want := `"message"      textfield focusable
-"own-list"     list selectable
+"own-list"     listbox selectable
 "own-x"        listitem selectable selected focus
 "own-y"        listitem selectable
 `

@@ -118,6 +118,7 @@ var accessRoles = map[platform.AccessRole][2]string{
 	platform.RoleTextField:    {"AXTextField", ""},
 	platform.RoleImage:        {"AXImage", ""},
 	platform.RoleList:         {"AXTable", ""},
+	platform.RoleListBox:      {"AXList", ""},
 	platform.RoleScroll:       {"AXScrollArea", ""},
 	platform.RoleDialog:       {"AXGroup", "AXDialog"},
 	platform.RolePopup:        {"AXPopover", ""},

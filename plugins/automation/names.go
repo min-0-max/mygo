@@ -24,6 +24,7 @@ var roleNames = [...]string{
 	"alert", "separator", "rowHeader", "search", "article",
 	"navigation", "grid", "treeGrid", "deletion", "insertion",
 	"paragraph",
+	"listBox",
 }
 
 func roleName(r platform.AccessRole) string {
