@@ -28,11 +28,11 @@ type Content struct {
 	recorder *FrameRecorder
 }
 
-// DrawnOnGPU tells whether the windows of the content draw their frames on the GPU; false when drawn in memory or not shown.
-// Main thread only.
-func (c *Content) DrawnOnGPU() bool {
+// DrawnInMemory tells whether a window of the content draws its frames in memory, without a GPU renderer (not even
+// one in software), so the system does not blend them; false while not shown. Main thread only.
+func (c *Content) DrawnInMemory() bool {
 	for _, h := range c.hosts {
-		if h.path == "drawn on the GPU" {
+		if h.path == "drawn in memory" {
 			return true
 		}
 	}
