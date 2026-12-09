@@ -7,7 +7,9 @@ type Track struct {
 	// minContent makes an Fr track no smaller than its items' content.
 	minContent bool
 	// fill repeats the track as many times as the room holds (AutoFill).
-	fill   bool
+	fill bool
+	// shrink lets a Fixed track shrink from v down to min (Shrink).
+	shrink bool
 	v, min float32
 }
 
@@ -65,12 +67,24 @@ func (t Track) MinContent() Track { t.minContent = t.kind == trackFr; return t }
 // once.
 func (t Track) AutoFill() Track { t.fill = true; return t }
 
-// Shrink lets a Fixed track shrink below v, down to its Min (0 if none).
-func (t Track) Shrink() Track { return t }
+// Shrink lets a Fixed track shrink below v, down to its Min (0 if none),
+// as CSS's minmax(<min>, <v>px): v DIPs where there is room, less where
+// there is not, the room shared equally with the FitContent tracks before
+// Fr tracks take what is left.
+//
+//	ui.Grid(c).ColumnTracks(ui.Fixed(240).Shrink(), ui.Fr(1))
+//
+// A Min above v makes it Min DIPs, as CSS ignores a maximum below the
+// minimum. Other tracks are unchanged by it.
+func (t Track) Shrink() Track { t.shrink = t.kind == trackFixed; return t }
+
+// grows reports whether a track grows from its least size towards its
+// limit with the room there is: FitContent tracks and shrinking Fixed ones.
+func (t Track) grows() bool { return t.kind == trackFit || t.shrink }
 
 // least returns the size a track repeated by AutoFill is counted at.
 func (t Track) least() float32 {
-	if t.kind == trackFixed {
+	if t.kind == trackFixed && !t.shrink {
 		return t.v
 	}
 	return t.min
@@ -432,6 +446,9 @@ func sizeTracks(tracks []Track, n int, avail, gap float32, cs []contrib, minCont
 		if t.kind == trackFixed {
 			sizes[i] = max(t.v, t.min)
 			limits[i] = sizes[i]
+			if t.shrink {
+				sizes[i] = t.min
+			}
 		}
 		autoFr = autoFr || t.minContent
 	}
@@ -569,8 +586,8 @@ func sizeTracks(tracks []Track, n int, avail, gap float32, cs []contrib, minCont
 		}
 		return
 	}
-	// FitContent tracks grow to their limits with the room there is,
-	// equally.
+	// FitContent tracks, and shrinking Fixed ones, grow to their limits
+	// with the room there is, equally.
 	free := avail - gaps
 	for i := range n {
 		free -= sizes[i]
@@ -578,7 +595,7 @@ func sizeTracks(tracks []Track, n int, avail, gap float32, cs []contrib, minCont
 	for free > 0.01 {
 		growing := 0
 		for i := range n {
-			if track(tracks, i).kind == trackFit && sizes[i] < limits[i] {
+			if track(tracks, i).grows() && sizes[i] < limits[i] {
 				growing++
 			}
 		}
@@ -587,7 +604,7 @@ func sizeTracks(tracks []Track, n int, avail, gap float32, cs []contrib, minCont
 		}
 		share := free / float32(growing)
 		for i := range n {
-			if track(tracks, i).kind == trackFit && sizes[i] < limits[i] {
+			if track(tracks, i).grows() && sizes[i] < limits[i] {
 				d := min(share, limits[i]-sizes[i])
 				sizes[i] += d
 				free -= d
