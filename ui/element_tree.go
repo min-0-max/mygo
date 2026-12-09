@@ -225,7 +225,7 @@ func (rt *engine) elementTree() []ElementNode {
 				FontWeight: styles[n.ID].weight,
 				Radius:     styles[n.ID].radius,
 				Level:      n.Level,
-				Checked:    checkedOf(n),
+				Checked:    accessCheckedOf(n),
 				Expanded:   expandedOf(n),
 				Children:   build(children[i]),
 			}
@@ -298,9 +298,9 @@ func (rt *engine) elementKeys() map[uint64]any {
 	return keys
 }
 
-// checkedOf returns whether the accessibility node n, a check box, a switch, a radio or a menu item of a choice, is on, and nil for a
+// accessCheckedOf returns whether the accessibility node n, a check box, a switch, a radio or a menu item of a choice, is on, and nil for a
 // node of another role.
-func checkedOf(n platform.AccessNode) *bool {
+func accessCheckedOf(n platform.AccessNode) *bool {
 	switch n.Role {
 	case platform.RoleCheckBox, platform.RoleSwitch, platform.RoleRadio, platform.RoleMenuItemCheckBox, platform.RoleMenuItemRadio:
 		on := n.States&platform.AccessChecked != 0
