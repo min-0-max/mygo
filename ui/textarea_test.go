@@ -1038,3 +1038,41 @@ func TestTextRangesOfParagraphs(t *testing.T) {
 		t.Error("the second paragraph has a weight, but no key")
 	}
 }
+
+// CaretBounds gives the caret's box in window DIPs, where the input method
+// shows its candidates, while the input holds the focus, and nothing
+// before: a suggestion list stands at it.
+func TestCaretBounds(t *testing.T) {
+	draft := "ab\ncd"
+	var input *node
+	tt := coreNewTester(func(c *context) {
+		coreBox(c).Absolute().Left(40).Top(30).Children(func() {
+			input = coreTextAreaBase(c, &draft).Width(200).Label("Draft")
+		})
+	}, 400, 300)
+	defer tt.rt.close()
+	if _, ok := input.CaretBounds(); ok {
+		t.Fatal("an input without the focus has caret bounds")
+	}
+	if err := tt.Click("Draft"); err != nil {
+		t.Fatal(err)
+	}
+	input.SetTextSelection(4, 4)
+	tt.Frame()
+	got, ok := input.CaretBounds()
+	if !ok {
+		t.Fatal("the focused input has no caret bounds")
+	}
+	want, active := tt.TextCaret()
+	if !active {
+		t.Fatal("the focused input tells the window no caret")
+	}
+	closeFloat(t, got.X, want.X)
+	closeFloat(t, got.Y, want.Y)
+	closeFloat(t, got.W, want.W)
+	closeFloat(t, got.H, want.H)
+	field := input.Bounds()
+	if got.Y <= field.Y || got.X <= field.X {
+		t.Errorf("caret %v on the second line is not inside the field %v", got, field)
+	}
+}
