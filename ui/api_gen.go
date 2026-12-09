@@ -4066,6 +4066,20 @@ func (_handle Element) Cache() Element {
 	return wrapElement(_node.Cache())
 }
 
+// CaretBounds returns the previous frame's caret box of a text input in
+// window DIPs, the box the window gives the input method for its
+// candidates, and whether the input draws a caret: false while it lacks
+// the focus. A suggestion list stands at it.
+func (_handle Element) CaretBounds() (Rect, bool) {
+	_node := _handle.node()
+	if _node == nil {
+		return *new(Rect), false
+	}
+	_ctx := _node.c
+	_ = _ctx
+	return _node.CaretBounds()
+}
+
 // CaretColor sets the color of the insertion caret of the text inputs in
 // the element, as CSS's caret-color does, a field's own text color for
 // one; the theme's accent is the color elsewhere.

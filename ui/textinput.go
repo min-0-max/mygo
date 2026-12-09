@@ -259,6 +259,21 @@ func (e *node) TextAnchorCaret() (anchor, caret int) {
 	return ed.anchor, ed.caret
 }
 
+// CaretBounds returns the previous frame's caret box of a text input in
+// window DIPs, the box the window gives the input method for its
+// candidates, and whether the input draws a caret: false while it lacks
+// the focus. A suggestion list stands at it.
+func (e *node) CaretBounds() (Rect, bool) {
+	if e != nil && e.focusTo != nil {
+		return e.focusTo.CaretBounds()
+	}
+	if !e.hasState() || e.st.editor == nil || !e.Focused() {
+		return Rect{}, false
+	}
+	s := e.st
+	return transformRect(s.world, s.editor.caretRect(s)), true
+}
+
 // SetTextSelection selects the runes of a text input from start to end, or
 // puts the caret at start when they are equal, and scrolls it into view: the
 // caret after a word the app completed. The offsets are kept within the text.
