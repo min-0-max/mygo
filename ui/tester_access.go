@@ -126,22 +126,14 @@ func (t *Tester) AccessByRole(r Role, name string) (AccessInfo, bool) {
 	})
 }
 
-// access describes the last frame as it would for assistive technology,
-// and returns the first node that match takes, given its role.
-func (t *Tester) access(match func(r Role, n *platform.AccessNode) bool) (AccessInfo, bool) {
-	// Reading the window's focus would have its next change rebuild the
-	// frame.
-	defer func(read bool) { t.rt.focusRead = read }(t.rt.focusRead)
-	tree := t.rt.windowAccess(t.rt.accessTree())
-	// The roles elements were given, by their IDs: several may share a
-	// node's role, as a list box and a list do.
+// givenRoles returns the roles that the elements of the last frame were given, by their IDs: several may share a node's role, as a list
+// box and a list do. A List's rows in a table or a grid are seen as its rows, so they are left out; roles that the node's roles do not
+// follow in order, as RoleListBox and RoleDeletion, stay as they were given.
+func (rt *engine) givenRoles() map[uint64]Role {
 	given := map[uint64]Role{}
 	var walk func(e *node)
 	walk = func(e *node) {
 		if e.role > RoleNone {
-			// But for a List's rows in a table or a grid, which are seen
-			// as its rows. Roles the node's roles do not follow in order,
-			// as RoleListBox and RoleDeletion, stay as they were given.
 			if r, ok := e.accessRole(); ok && !(e.role == RoleListItem && r == platform.RoleRow) {
 				given[e.id] = e.role
 			}
@@ -150,18 +142,32 @@ func (t *Tester) access(match func(r Role, n *platform.AccessNode) bool) (Access
 			walk(ch)
 		}
 	}
-	if root := t.rt.c.root; root != nil {
+	if root := rt.c.root; root != nil {
 		walk(root)
 	}
+	return given
+}
+
+// nodeRole returns the role of an access node: the role its element was given, or else the role of what it does, a text, a button, a
+// group, which follows RoleGroup in the order of the node's roles (accessRole).
+func nodeRole(given map[uint64]Role, n *platform.AccessNode) Role {
+	if r, ok := given[n.ID]; ok {
+		return r
+	}
+	return Role(n.Role) + RoleGroup
+}
+
+// access describes the last frame as it would for assistive technology,
+// and returns the first node that match takes, given its role.
+func (t *Tester) access(match func(r Role, n *platform.AccessNode) bool) (AccessInfo, bool) {
+	// Reading the window's focus would have its next change rebuild the
+	// frame.
+	defer func(read bool) { t.rt.focusRead = read }(t.rt.focusRead)
+	tree := t.rt.windowAccess(t.rt.accessTree())
+	given := t.rt.givenRoles()
 	for i := range tree.Nodes {
 		n := &tree.Nodes[i]
-		r, ok := given[n.ID]
-		if !ok {
-			// One the role of what it does: a text, a button, a group…,
-			// which follow RoleGroup in the order of the node's roles
-			// (accessRole).
-			r = Role(n.Role) + RoleGroup
-		}
+		r := nodeRole(given, n)
 		if match(r, n) {
 			a := accessInfoOf(r, n, tree.Focus)
 			names := func(ids []uint64) []string {

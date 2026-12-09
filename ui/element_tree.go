@@ -190,6 +190,7 @@ func (rt *engine) elementTree() []ElementNode {
 			seen[n.ID] = true
 		}
 	}
+	given := rt.givenRoles()
 	keys := rt.elementKeys()
 	texts := rt.elementTexts()
 	styles := rt.elementStyles()
@@ -214,7 +215,7 @@ func (rt *engine) elementTree() []ElementNode {
 			out[j] = ElementNode{
 				ID:         n.ID,
 				Key:        keys[n.ID],
-				Role:       Role(n.Role) + RoleGroup,
+				Role:       nodeRole(given, &n),
 				Label:      n.Label,
 				Text:       texts[n.ID],
 				Bounds:     Rect{X: float32(n.Bounds.X), Y: float32(n.Bounds.Y), W: float32(n.Bounds.W), H: float32(n.Bounds.H)},
