@@ -28,6 +28,17 @@ type Content struct {
 	recorder *FrameRecorder
 }
 
+// DrawnOnGPU tells whether the windows of the content draw their frames on the GPU; false when drawn in memory or not shown.
+// Main thread only.
+func (c *Content) DrawnOnGPU() bool {
+	for _, h := range c.hosts {
+		if h.path == "drawn on the GPU" {
+			return true
+		}
+	}
+	return false
+}
+
 // View returns the content of a window whose user interface view builds,
 // for mygo.WindowOptions.Content:
 //
