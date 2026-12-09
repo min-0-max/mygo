@@ -309,7 +309,8 @@ func (rt *engine) elementRoles() map[uint64]givenRole {
 	walk = func(e *node) {
 		for ; e != nil; e = e.next {
 			if e.role > RoleNone {
-				if r, ok := e.accessRole(); ok {
+				// But a List's row in a table or a grid, which reads as its row.
+				if r, ok := e.accessRole(); ok && !(e.role == RoleListItem && r == platform.RoleRow) {
 					roles[e.id] = givenRole{role: e.role, access: r}
 				}
 			}
