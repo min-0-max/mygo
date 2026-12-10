@@ -23,6 +23,27 @@ func wantSize(t *testing.T, name string, e *node, w, h float32) {
 	}
 }
 
+func TestAfterLayoutGetsTheFinalBoxAfterAResize(t *testing.T) {
+	width := 200
+	var got Rect
+	var root *node
+	tt := coreNewTester(func(c *context) {
+		root = coreColumn(c).Size(float32(width), 100)
+		root.Children(func() {
+			coreBox(c).Key("target").Fill()
+		})
+		root.AfterLayout(func(box Rect) { got = box })
+	}, width, 100)
+	if got.W != 200 || got.H != 100 {
+		t.Fatalf("initial box is %+v, want 200×100", got)
+	}
+	width = 320
+	tt.Resize(width, 100)
+	if got.W != 320 || got.H != 100 {
+		t.Fatalf("resized box is %+v, want 320×100 in the same frame", got)
+	}
+}
+
 // A box is never smaller than its padding, whatever its size says.
 func TestSizeNoSmallerThanPadding(t *testing.T) {
 	var inColumn, inRow *node

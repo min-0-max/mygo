@@ -425,6 +425,12 @@ func (rt *engine) runAfterBuild() {
 	}
 }
 
+func (rt *engine) runAfterLayout() {
+	for _, fn := range rt.afterLayout {
+		fn()
+	}
+}
+
 // SetChanged reports the element's value as changed in this build pass,
 // as a widget of your own whose input changed what it edits: Changed
 // returns true for it, as for the widgets' own.

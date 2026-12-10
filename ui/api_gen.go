@@ -3475,6 +3475,18 @@ func (_handle Element) ActiveDescendant(d Element) Element {
 	return wrapElement(_node.ActiveDescendant(d.nodeFor(_ctx.rt)))
 }
 
+// AfterLayout calls fn after this frame's layout gives the element its final
+// window box, before painting or presenting the frame.
+func (_handle Element) AfterLayout(fn func(arg0 Rect)) Element {
+	_node := _handle.node()
+	if _node == nil {
+		return Element{}
+	}
+	_ctx := _node.c
+	_ = _ctx
+	return wrapElement(_node.AfterLayout(fn))
+}
+
 // AlignContent places the lines of a wrapping container across its main
 // axis, as CSS's align-content does: Start (the default), Center, End,
 // Stretch, SpaceBetween, SpaceAround or SpaceEvenly. In a grid it places

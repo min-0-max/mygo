@@ -31,6 +31,15 @@ func nearRect(a, b Rect) bool {
 	return near(a.X, b.X) && near(a.Y, b.Y) && near(a.W, b.W) && near(a.H, b.H)
 }
 
+func check(t *testing.T, got, want map[string]Rect) {
+	t.Helper()
+	for name, expected := range want {
+		if actual, ok := got[name]; !ok || !nearRect(actual, expected) {
+			t.Errorf("%s is %+v, want %+v", name, actual, expected)
+		}
+	}
+}
+
 func TestGrid(t *testing.T) {
 	cells := func(n int) []string {
 		var out []string

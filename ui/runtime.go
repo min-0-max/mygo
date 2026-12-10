@@ -132,6 +132,7 @@ type engine struct {
 	handleChecks    bool
 	afterInputs     []inputAction
 	afterBuild      []func() // run once the view is built (onBuilt)
+	afterLayout     []func() // run after layout gives elements their final boxes
 	inputs          []valueInput
 	inputAt         int
 	afterInputAt    int
@@ -805,6 +806,7 @@ func (rt *engine) runFrame() {
 	rt.stats.lap(phaseBuild)
 	rt.insp.lap(0)
 	layoutTree(root, appW, h)
+	rt.runAfterLayout()
 	rt.measureFit(root)
 	rt.commit(root, w, h)
 	// Scrolling can put a new native drop target under a stationary

@@ -2107,6 +2107,17 @@ func (e *node) DrawObjects(fn func(p *Painter, at int, r Rect)) *node {
 // ID returns the element's identity, stable from frame to frame.
 func (e *node) ID() uint64 { return e.id }
 
+// AfterLayout calls fn after this frame's layout gives the element its final
+// window box, before painting or presenting the frame.
+func (e *node) AfterLayout(fn func(Rect)) *node {
+	if fn == nil || !e.c.rt.inFrame {
+		return e
+	}
+	rt := e.c.rt
+	rt.afterLayout = append(rt.afterLayout, func() { fn(Rect{e.x, e.y, e.w, e.h}) })
+	return e
+}
+
 // Bounds returns the previous frame's transformed bounding rectangle in
 // window DIPs, the content's when zoomed (Context.SetZoom); it is empty
 // for an element the previous frame lacked.

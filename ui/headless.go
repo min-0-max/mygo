@@ -572,6 +572,12 @@ func (t *Tester) SetDirection(d Direction) {
 // in memory draws it. Call it before the frames to hear.
 func (t *Tester) RecordFrames(r *FrameRecorder) { t.rt.recorder = r }
 
+// Resize lays the window out at w×h DIPs and renders the resulting frame.
+func (t *Tester) Resize(w, h int) {
+	t.h.w, t.h.h = float32(w), float32(h)
+	t.Frame()
+}
+
 // Frame renders another frame, as when the view's state changed.
 func (t *Tester) Frame() { t.h.requested.Store(true); t.settle() }
 
