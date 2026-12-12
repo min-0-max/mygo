@@ -132,7 +132,7 @@ func TestListBoxSemantics(t *testing.T) {
 	// where it is. The trigger's value is the choice.
 	tt.Click("size")
 	want = `"size"         popupbutton focusable
-"select-panel" list selectable
+"select-panel" listbox selectable
 "opt-a"        listitem selectable focusable
 "opt-b"        listitem selectable selected focusable focus
 "opt-c"        listitem selectable focusable

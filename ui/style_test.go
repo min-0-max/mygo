@@ -25,6 +25,36 @@ func boxes(t *testing.T, view func(c *context), w, h int, labels ...string) map[
 	return out
 }
 
+// laidBoxes lays view out in a window of w×h DIPs and returns the box that
+// layout gives each element labeled one of labels, its border box in the
+// window, also when it is empty and so has no visible box that boxes finds.
+func laidBoxes(t *testing.T, view func(c *context), w, h int, labels ...string) map[string]Rect {
+	t.Helper()
+	nodes := map[string]*node{}
+	coreNewTester(func(c *context) {
+		view(c)
+		var walk func(e *node)
+		walk = func(e *node) {
+			for ch := e.first; ch != nil; ch = ch.next {
+				if ch.label != "" {
+					nodes[ch.label] = ch
+				}
+				walk(ch)
+			}
+		}
+		walk(c.parent)
+	}, w, h)
+	out := map[string]Rect{}
+	for _, l := range labels {
+		e, ok := nodes[l]
+		if !ok {
+			t.Fatalf("no element %q", l)
+		}
+		out[l] = e.LayoutBounds()
+	}
+	return out
+}
+
 func near(a, b float32) bool { return math.Abs(float64(a-b)) < 0.51 }
 
 func nearRect(a, b Rect) bool {
@@ -134,18 +164,20 @@ func TestGrid(t *testing.T) {
 	})
 }
 
+// check fails t for each labelled box of b that is not near its box of want.
+func check(t *testing.T, b, want map[string]Rect) {
+	t.Helper()
+	for k, w := range want {
+		if !nearRect(b[k], w) {
+			t.Errorf("%s at %v, want %v", k, b[k], w)
+		}
+	}
+}
+
 // Tracks with a minimum, as CSS's minmax(120px, 1fr) and minmax(auto, 1fr)
 // (#1240): an Fr track whose share would be less than its minimum keeps
 // its minimum, the other Fr tracks share the rest, and the grid overflows.
 func TestGridTrackMinimums(t *testing.T) {
-	check := func(t *testing.T, b, want map[string]Rect) {
-		t.Helper()
-		for k, w := range want {
-			if !nearRect(b[k], w) {
-				t.Errorf("%s at %v, want %v", k, b[k], w)
-			}
-		}
-	}
 	t.Run("a floor on an fr", func(t *testing.T) {
 		b := boxes(t, func(c *context) {
 			coreGrid(c).ColumnTracks(Fr(1).Min(120), Fixed(150)).Width(200).Label("g").Children(func() {
@@ -247,7 +279,9 @@ func TestGridTrackMinimums(t *testing.T) {
 // A Fixed track that Shrink lets shrink is v DIPs where there is room and
 // less, down to its Min, where there is not, as CSS's minmax(0, <v>px).
 func TestGridShrinkingTrack(t *testing.T) {
-	b := boxes(t, func(c *context) {
+	// An item of an empty track has no visible box, so the test reads the
+	// boxes that layout gives.
+	b := laidBoxes(t, func(c *context) {
 		coreGrid(c).ColumnTracks(Fixed(100).Shrink(), Fr(1)).Width(300).Children(func() {
 			coreBox(c).Height(10).Label("a")
 			coreBox(c).Height(10).Label("b")
