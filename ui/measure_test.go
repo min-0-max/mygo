@@ -50,3 +50,26 @@ func TestMeasureGivesTheHeightOfATextAtACappedWidth(t *testing.T) {
 		t.Errorf("the text at half its width is %v high, want more than one line %v", wrapped[1], one[1])
 	}
 }
+
+// Last gives the outermost element of what a component just built under the current parent, so the caller places it.
+func TestLastGivesTheOutermostElementThatAComponentBuilt(t *testing.T) {
+	var placed Rect
+	tt := NewTester(func(c *Context) {
+		Box(c).Size(400, 300).Children(func() {
+			if c.Last().node() != nil {
+				t.Error("a parent of no child has a last element")
+			}
+			component := func() {
+				Row(c).Children(func() { Box(c).Size(20, 10) })
+			}
+			component()
+			outer := c.Last()
+			outer.Absolute().Left(7).Top(9).Size(50, 40)
+			placed = outer.LayoutBounds()
+		})
+	}, 400, 300)
+	tt.Frame()
+	if placed != (Rect{X: 7, Y: 9, W: 50, H: 40}) {
+		t.Errorf("the last element stands at %+v, want the place 7, 9, 50x40 given to it", placed)
+	}
+}
