@@ -979,3 +979,14 @@ func textSystem() *text.System { return text.Shared() }
 
 // sceneColor converts a color for the scene.
 func sceneColor(c Color) scene.Color { return c.scene() }
+
+// Last returns the last element built under the current parent, the
+// outermost element of the component that the caller just built, none
+// before any: a host that lays out outside mygo places and measures it
+// (F2183).
+func (c *context) Last() *node {
+	if c.parent == nil {
+		return nil
+	}
+	return c.parent.last
+}

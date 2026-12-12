@@ -1575,3 +1575,24 @@ func attach(c, e *node, pw, ph float32) {
 	c.y = e.border[0] + ay*ph - sy*h + dy
 	layoutBox(c, w, h)
 }
+
+// Measure returns the size the element takes by its content, built this
+// frame: its max-content width, at most width when width is finite and
+// above 0, and its height at that width. Its own width and height, which
+// a layout outside mygo writes from its rect, do not count, so a host
+// measures an element that it then places at a fixed size (F2183).
+func (e *node) Measure(width float32) (w, h float32) {
+	saved := [2]length{e.width, e.height}
+	e.width, e.height = length{}, length{}
+	e.intrOK = 0
+	e.nmeasure = 0
+	w = e.clampW(contentWidth(e, true), inf)
+	if width > 0 && finite(width) {
+		w = min(w, width)
+	}
+	h = e.clampH(naturalHeight(e, w, inf), inf)
+	e.width, e.height = saved[0], saved[1]
+	e.intrOK = 0
+	e.nmeasure = 0
+	return w, h
+}
