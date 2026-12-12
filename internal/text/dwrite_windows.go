@@ -1234,7 +1234,7 @@ func (e *dwrite) positions(f *Font, scale float32, subpixel bool) (int, bool) {
 // and down a pixel put them.
 func (e *dwrite) decorate(r decoRange) []Stroke {
 	s := r.scale
-	base := snapBaseline(r.baseline() * s)
+	base := r.baseline() * s
 	var out []Stroke
 	r.runs(func(f *Font, i, j int) {
 		x0, x1 := r.span(i, j)
@@ -1256,7 +1256,7 @@ func (e *dwrite) decorate(r decoRange) []Stroke {
 func eighths(v float32) float32 { return float32(math.Ceil(float64(v)*8-0.5)) / 8 }
 
 // baseline is the nearest whole pixel, where DirectWrite snaps baselines.
-func (e *dwrite) baseline(y float32) float32 { return snapBaseline(y) }
+func (e *dwrite) baseline(y float32) float32 { return float32(math.Round(float64(y))) }
 
 func (e *dwrite) glyph(f *Font, id uint32, scale, dx float32, _ Shade, subpixel bool) bitmap {
 	e.settings()

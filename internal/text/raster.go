@@ -494,14 +494,12 @@ func (s *System) place(f *Font, scale float32, subpixel bool, x float32) (q, n i
 	return min(int(frac*float64(pl.n)), pl.n-1), pl.n, 0
 }
 
-func snapBaseline(y float32) float32 { return float32(math.Round(float64(y))) }
-
-// Baseline returns a baseline at the nearest whole device pixel, with half
-// pixels rounded upward, independent of the platform text stack.
+// Baseline returns where the system's text stack draws a baseline that is
+// y device pixels from the top: on a whole pixel.
 func (s *System) Baseline(y float32) float32 {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return snapBaseline(y)
+	return s.engine().baseline(y)
 }
 
 func (s *System) rasterize(f *Font, id uint32, scale, dx float32, shade Shade, subpixel bool) GlyphImage {

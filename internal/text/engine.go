@@ -46,6 +46,9 @@ type engine interface {
 	// antialiasing if subpixel, and whether a pen goes to the nearest
 	// (round) or to the one left of it.
 	positions(f *Font, scale float32, subpixel bool) (n int, round bool)
+	// baseline returns the whole pixel a baseline y device pixels from the
+	// top is drawn at.
+	baseline(y float32) float32
 	// decorate returns the strokes of a decoration (see System.Decorate).
 	decorate(r decoRange) []Stroke
 	// join reports whether the engine's text stack adds the coverage of

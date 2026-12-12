@@ -1232,33 +1232,42 @@ func TestFontOfKeptLayoutOutlivesFlush(t *testing.T) {
 }
 
 // TestPlacement checks that glyphs go to the positions within a pixel the
-// system's text stack draws them at, and baselines to the nearest device pixel.
+// system's text stack draws them at, and baselines to its whole pixels:
+// Core Graphics' two positions a pixel at 26 pixels an em, left of the pen,
+// and baselines down to the next pixel; GTK's whole pixels.
 func TestPlacement(t *testing.T) {
 	s := newSystem()
 	l := s.Layout(Params{Text: "l", Style: Style{Size: 13}})
 	g := l.Lines[0].Glyphs[0]
 	at := func(x float32) GlyphImage { return s.Glyph(g.Font, g.ID, 2, x, 0, false) }
 	same := func(a, b GlyphImage) bool { return a.X == b.X && a.Y == b.Y && a.Left == b.Left }
-	if runtime.GOOS == "darwin" && (!same(at(10), at(10.49)) || same(at(10), at(10.5))) {
-		t.Error("not two positions a pixel")
-	}
-	if got := s.Baseline(20.01); got != 20 {
-		t.Errorf("baseline 20.01 drawn at %v, want nearest pixel 20", got)
-	}
-	if got := s.Baseline(20.5); got != 21 {
-		t.Errorf("baseline 20.5 drawn at %v, want half-up 21", got)
+	switch runtime.GOOS {
+	case "darwin":
+		if !same(at(10), at(10.49)) || same(at(10), at(10.5)) {
+			t.Error("not two positions a pixel")
+		}
+		if b := s.Baseline(20.01); b != 21 {
+			t.Errorf("baseline 20.01 drawn at %v", b)
+		}
+	case "linux":
+		if !same(at(10), at(10.9)) {
+			t.Error("not on whole pixels")
+		}
+		if b := s.Baseline(20.9); b != 20 {
+			t.Errorf("baseline 20.9 drawn at %v", b)
+		}
+	case "windows":
+		if b := s.Baseline(20.6); b != 21 {
+			t.Errorf("baseline 20.6 drawn at %v", b)
+		}
 	}
 }
-
-type floorBaselineEngine struct{ stubEngine }
-
-func (floorBaselineEngine) baseline(y float32) float32 { return float32(math.Floor(float64(y))) }
 
 // TestLineBoxBaselineUsesWebKitDevicePixelRounding places a known font's
 // baseline by half-leading and rounds its absolute position in device pixels.
 func TestLineBoxBaselineUsesWebKitDevicePixelRounding(t *testing.T) {
 	s := newSystem()
-	s.eng = floorBaselineEngine{stubEngine{}}
+	s.eng = &stubEngine{}
 	l := s.Shape(Params{Text: "x", Style: Style{Size: 10, LineHeight: 1.3}})
 	line := l.Lines[0]
 	if line.Height != 13 || line.Baseline != 9.5 {

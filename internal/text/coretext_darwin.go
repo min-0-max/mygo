@@ -1380,7 +1380,7 @@ func (e *coreText) positions(f *Font, scale float32, _ bool) (int, bool) {
 // baseline is the whole pixel at or below y: Core Graphics draws a glyph
 // from the pixel below its pen in its y-up space, as AppKit does on
 // flipped views.
-func (e *coreText) baseline(y float32) float32 { return snapBaseline(y) }
+func (e *coreText) baseline(y float32) float32 { return float32(math.Ceil(float64(y) - 1e-3)) }
 
 // textParams leaves coverage as it is: Core Graphics blends text in sRGB
 // space, as renderers do, without subpixels since macOS 10.14.
@@ -1510,7 +1510,7 @@ func (e *coreText) decorate(r decoRange) []Stroke {
 		pieces = cut(x0, x1, cuts, 0.75*thick)
 	}
 	s := r.scale
-	base := snapBaseline(r.baseline() * s)
+	base := e.baseline(r.baseline() * s)
 	out := make([]Stroke, len(pieces))
 	for k, p := range pieces {
 		out[k] = Stroke{X0: (r.x + p[0]) * s, X1: (r.x + p[1]) * s, Top: base + (center-thick/2)*s, Bottom: base + (center+thick/2)*s}

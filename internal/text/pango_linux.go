@@ -1038,7 +1038,7 @@ func (e *pangoEngine) positions(*Font, float32, bool) (int, bool) { return 1, fa
 // advances of the run, a strikethrough along its ink.
 func (e *pangoEngine) decorate(r decoRange) []Stroke {
 	s := r.scale
-	base := snapBaseline(r.baseline() * s)
+	base := e.baseline(r.baseline() * s)
 	var out []Stroke
 	r.runs(func(f *Font, i, j int) {
 		ink0, ink1 := float32(math.MaxFloat32), float32(-math.MaxFloat32)
@@ -1087,7 +1087,7 @@ func (e *pangoEngine) ink(f *Font, id uint32) (a, b float32, ok bool) {
 }
 
 // baseline is the whole pixel at or above y, as a GTK label's.
-func (e *pangoEngine) baseline(y float32) float32 { return snapBaseline(y) }
+func (e *pangoEngine) baseline(y float32) float32 { return float32(math.Floor(float64(y) + 1e-3)) }
 
 func (e *pangoEngine) glyph(f *Font, id uint32, scale, dx float32, _ Shade, subpixel bool) bitmap {
 	// Pango's empty glyphs, and the boxes it draws for missing ones, are

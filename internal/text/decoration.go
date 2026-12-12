@@ -106,7 +106,7 @@ func (s *System) Decorate(l *Layout, li, i, j int, x, y, scale float32, d Decora
 	}
 	if r.hasOffset {
 		// From the baseline the engine draws the glyphs on, a whole pixel.
-		top := snapBaseline(r.baseline()*scale) + float32(math.Round(float64(ls.Offset*scale)))
+		top := s.engine().baseline(r.baseline()*scale) + float32(math.Round(float64(ls.Offset*scale)))
 		for k := range strokes {
 			st := &strokes[k]
 			st.Top, st.Bottom = top, top+st.Bottom-st.Top
