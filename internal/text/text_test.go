@@ -1270,12 +1270,14 @@ func TestLineBoxBaselineUsesWebKitDevicePixelRounding(t *testing.T) {
 	s := newSystem()
 	l := s.Shape(Params{Text: "x", Style: Style{Family: "SF Mono", Size: 10, LineHeight: 1.3}})
 	line := l.Lines[0]
-	if line.Height != 13 || line.Baseline != (13-line.Ascent-line.Descent)/2+line.Ascent {
-		t.Fatalf("10px text in a 13px line has height %v and baseline %v for ascent/descent %v/%v", line.Height, line.Baseline, line.Ascent, line.Descent)
+	want := (line.Height-line.Ascent-line.Descent)/2 + line.Ascent
+	if line.Height != 13 || line.Baseline != want {
+		t.Fatalf("10px text in a 13px line has height %v and baseline %v for ascent/descent %v/%v, want %v", line.Height, line.Baseline, line.Ascent, line.Descent, want)
 	}
-	base := s.Baseline(line.Baseline*2 + 0.5)
-	if base != float32(math.Floor(float64(line.Baseline*2+1))) {
-		t.Errorf("baseline at a half device pixel rounds to %v", base)
+	for _, tc := range []struct{ y, want float32 }{{19.2, 19}, {19.5, 20}, {19.8, 20}} {
+		if got := s.Baseline(tc.y); got != tc.want {
+			t.Errorf("baseline at %v device pixels is %v, want %v", tc.y, got, tc.want)
+		}
 	}
 }
 
