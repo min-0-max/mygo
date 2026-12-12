@@ -173,16 +173,6 @@ func TestGrid(t *testing.T) {
 	})
 }
 
-// check fails t for each labelled box of b that is not near its box of want.
-func check(t *testing.T, b, want map[string]Rect) {
-	t.Helper()
-	for k, w := range want {
-		if !nearRect(b[k], w) {
-			t.Errorf("%s at %v, want %v", k, b[k], w)
-		}
-	}
-}
-
 // Tracks with a minimum, as CSS's minmax(120px, 1fr) and minmax(auto, 1fr)
 // (#1240): an Fr track whose share would be less than its minimum keeps
 // its minimum, the other Fr tracks share the rest, and the grid overflows.
