@@ -1263,21 +1263,21 @@ func TestPlacement(t *testing.T) {
 	}
 }
 
-// TestLineBoxBaselineUsesWebKitDevicePixelRounding places a known font's
-// baseline by half-leading and rounds its absolute position in device pixels.
+// TestLineBoxBaselineUsesWebKitDevicePixelRounding checks the metric-based
+// baseline before and after device-pixel snapping. CoreText supplies the font
+// metrics at 10 px, and the fractional device origin exercises half-up snap.
 func TestLineBoxBaselineUsesWebKitDevicePixelRounding(t *testing.T) {
 	s := newSystem()
-	s.eng = &stubEngine{}
-	l := s.Shape(Params{Text: "x", Style: Style{Size: 10, LineHeight: 1.3}})
+	l := s.Shape(Params{Text: "x", Style: Style{Family: "SF Mono", Size: 10, LineHeight: 1.3}})
 	line := l.Lines[0]
-	if line.Height != 13 || line.Baseline != 9.5 {
-		t.Fatalf("10px text in a 13px line has height %v and baseline %v, want 13 and 9.5", line.Height, line.Baseline)
+	want := (line.Height-line.Ascent-line.Descent)/2 + line.Ascent
+	if line.Height != 13 || line.Baseline != want {
+		t.Fatalf("10px text in a 13px line has height %v and baseline %v for ascent/descent %v/%v, want %v", line.Height, line.Baseline, line.Ascent, line.Descent, want)
 	}
-	if got := s.Baseline((line.Baseline + 0.1) * 2); got != 19 {
-		t.Errorf("baseline at 19.2 device pixels is %v, want 19", got)
-	}
-	if got := s.Baseline((line.Baseline + 0.25) * 2); got != 20 {
-		t.Errorf("baseline at 19.5 device pixels is %v, want half-up 20", got)
+	for _, tc := range []struct{ y, want float32 }{{19.2, 19}, {19.5, 20}, {19.8, 20}} {
+		if got := s.Baseline(tc.y); got != tc.want {
+			t.Errorf("baseline at %v device pixels is %v, want %v", tc.y, got, tc.want)
+		}
 	}
 }
 
