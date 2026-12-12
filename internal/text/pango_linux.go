@@ -1087,7 +1087,7 @@ func (e *pangoEngine) ink(f *Font, id uint32) (a, b float32, ok bool) {
 }
 
 // baseline is the whole pixel at or above y, as a GTK label's.
-func (e *pangoEngine) baseline(y float32) float32 { return float32(math.Floor(float64(y) + 1e-3)) }
+func (e *pangoEngine) baseline(y float32) float32 { return snapBaseline(y) }
 
 func (e *pangoEngine) glyph(f *Font, id uint32, scale, dx float32, _ Shade, subpixel bool) bitmap {
 	// Pango's empty glyphs, and the boxes it draws for missing ones, are

@@ -758,7 +758,7 @@ func (e *canvasEngine) textParams() (scene.TextParams, bool) { return scene.Text
 // Skia, which draws the text of Chrome's canvases, places glyphs.
 func (e *canvasEngine) positions(*Font, float32, bool) (int, bool) { return 4, true }
 
-func (e *canvasEngine) baseline(y float32) float32 { return float32(math.Round(float64(y))) }
+func (e *canvasEngine) baseline(y float32) float32 { return snapBaseline(y) }
 
 // join: browsers' canvases blend each glyph of a run in turn (Skia).
 func (e *canvasEngine) join() bool { return false }
