@@ -1263,6 +1263,22 @@ func TestPlacement(t *testing.T) {
 	}
 }
 
+// TestLineBoxBaselineUsesWebKitDevicePixelRounding checks the metric-based
+// baseline before and after device-pixel snapping. CoreText supplies the font
+// metrics at 10 px, and the fractional device origin exercises half-up snap.
+func TestLineBoxBaselineUsesWebKitDevicePixelRounding(t *testing.T) {
+	s := newSystem()
+	l := s.Shape(Params{Text: "x", Style: Style{Family: "SF Mono", Size: 10, LineHeight: 1.3}})
+	line := l.Lines[0]
+	if line.Height != 13 || line.Baseline != (13-line.Ascent-line.Descent)/2+line.Ascent {
+		t.Fatalf("10px text in a 13px line has height %v and baseline %v for ascent/descent %v/%v", line.Height, line.Baseline, line.Ascent, line.Descent)
+	}
+	base := s.Baseline(line.Baseline*2 + 0.5)
+	if base != float32(math.Floor(float64(line.Baseline*2+1))) {
+		t.Errorf("baseline at a half device pixel rounds to %v", base)
+	}
+}
+
 // TestDecorate checks underlines and strikethroughs: below and above the
 // baseline, at least a fraction of a pixel thick, from the text's start,
 // on whole pixels with a thickness of the app's, and on macOS where AppKit draws them for the system font at 13 points,
