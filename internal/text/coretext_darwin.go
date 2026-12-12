@@ -1510,7 +1510,7 @@ func (e *coreText) decorate(r decoRange) []Stroke {
 		pieces = cut(x0, x1, cuts, 0.75*thick)
 	}
 	s := r.scale
-	base := e.baseline(r.baseline() * s)
+	base := snapBaseline(r.baseline() * s)
 	out := make([]Stroke, len(pieces))
 	for k, p := range pieces {
 		out[k] = Stroke{X0: (r.x + p[0]) * s, X1: (r.x + p[1]) * s, Top: base + (center-thick/2)*s, Bottom: base + (center+thick/2)*s}

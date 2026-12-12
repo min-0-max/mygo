@@ -1038,7 +1038,7 @@ func (e *pangoEngine) positions(*Font, float32, bool) (int, bool) { return 1, fa
 // advances of the run, a strikethrough along its ink.
 func (e *pangoEngine) decorate(r decoRange) []Stroke {
 	s := r.scale
-	base := e.baseline(r.baseline() * s)
+	base := snapBaseline(r.baseline() * s)
 	var out []Stroke
 	r.runs(func(f *Font, i, j int) {
 		ink0, ink1 := float32(math.MaxFloat32), float32(-math.MaxFloat32)

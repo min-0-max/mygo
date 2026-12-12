@@ -767,7 +767,7 @@ func (e *canvasEngine) join() bool { return false }
 // runs, at the positions of their fonts, whole pixels from the baseline.
 func (e *canvasEngine) decorate(r decoRange) []Stroke {
 	s := r.scale
-	base := e.baseline(r.baseline() * s)
+	base := snapBaseline(r.baseline() * s)
 	var out []Stroke
 	r.runs(func(f *Font, i, j int) {
 		x0, x1 := r.span(i, j)

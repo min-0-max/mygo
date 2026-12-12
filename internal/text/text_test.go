@@ -1239,11 +1239,8 @@ func TestPlacement(t *testing.T) {
 	g := l.Lines[0].Glyphs[0]
 	at := func(x float32) GlyphImage { return s.Glyph(g.Font, g.ID, 2, x, 0, false) }
 	same := func(a, b GlyphImage) bool { return a.X == b.X && a.Y == b.Y && a.Left == b.Left }
-	switch runtime.GOOS {
-	case "darwin":
-		if !same(at(10), at(10.49)) || same(at(10), at(10.5)) {
-			t.Error("not two positions a pixel")
-		}
+	if runtime.GOOS == "darwin" && (!same(at(10), at(10.49)) || same(at(10), at(10.5))) {
+		t.Error("not two positions a pixel")
 	}
 	if got := s.Baseline(20.01); got != 20 {
 		t.Errorf("baseline 20.01 drawn at %v, want nearest pixel 20", got)

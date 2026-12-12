@@ -1234,7 +1234,7 @@ func (e *dwrite) positions(f *Font, scale float32, subpixel bool) (int, bool) {
 // and down a pixel put them.
 func (e *dwrite) decorate(r decoRange) []Stroke {
 	s := r.scale
-	base := r.baseline() * s
+	base := snapBaseline(r.baseline() * s)
 	var out []Stroke
 	r.runs(func(f *Font, i, j int) {
 		x0, x1 := r.span(i, j)
