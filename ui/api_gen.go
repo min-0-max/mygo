@@ -6317,6 +6317,21 @@ func (_handle Element) MaximizeButton() Element {
 	return wrapElement(_node.MaximizeButton())
 }
 
+// Measure returns the size the element takes by its content, built this
+// frame: its max-content width, at most width when width is finite and
+// above 0, and its height at that width. Its own width and height, which
+// a layout outside mygo writes from its rect, do not count, so a host
+// measures an element that it then places at a fixed size (F2183).
+func (_handle Element) Measure(width float32) (float32, float32) {
+	_node := _handle.node()
+	if _node == nil {
+		return 0, 0
+	}
+	_ctx := _node.c
+	_ = _ctx
+	return _node.Measure(width)
+}
+
 // Menu makes the element a menu button: it opens a menu below it, which
 // build fills with items, as the pointer goes down on it, as a pop-up
 // button does, and for Enter, Space or Down while it has the focus. It
