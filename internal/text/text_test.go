@@ -1232,9 +1232,7 @@ func TestFontOfKeptLayoutOutlivesFlush(t *testing.T) {
 }
 
 // TestPlacement checks that glyphs go to the positions within a pixel the
-// system's text stack draws them at, and baselines to its whole pixels:
-// Core Graphics' two positions a pixel at 26 pixels an em, left of the pen,
-// and baselines down to the next pixel; GTK's whole pixels.
+// system's text stack draws them at, and baselines to the nearest device pixel.
 func TestPlacement(t *testing.T) {
 	s := newSystem()
 	l := s.Layout(Params{Text: "l", Style: Style{Size: 13}})
@@ -1242,10 +1240,6 @@ func TestPlacement(t *testing.T) {
 	at := func(x float32) GlyphImage { return s.Glyph(g.Font, g.ID, 2, x, 0, false) }
 	same := func(a, b GlyphImage) bool { return a.X == b.X && a.Y == b.Y && a.Left == b.Left }
 	switch runtime.GOOS {
-	case "darwin":
-		if !same(at(10), at(10.49)) || same(at(10), at(10.5)) {
-			t.Error("not two positions a pixel")
-		}
 	case "darwin":
 		if !same(at(10), at(10.49)) || same(at(10), at(10.5)) {
 			t.Error("not two positions a pixel")
