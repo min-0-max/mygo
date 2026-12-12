@@ -422,6 +422,18 @@ func (_handle *Context) KeysDown() []Key {
 	return _ctx.KeysDown()
 }
 
+// Last returns the last element built under the current parent, the
+// outermost element of the component that the caller just built, none
+// before any: a host that lays out outside mygo places and measures it
+// (F2183).
+func (_handle *Context) Last() Element {
+	_ctx := _handle.build()
+	if _ctx == nil {
+		return Element{}
+	}
+	return wrapElement(_ctx.Last())
+}
+
 // Locale returns the language the app shows (mygo.App.Locale), a BCP 47
 // tag such as "en" or "zh-Hans", for what the view says in it. Text is in
 // it unless an element says otherwise (Element.Lang). A frame follows its
