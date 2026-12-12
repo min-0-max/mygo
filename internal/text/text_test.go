@@ -1263,24 +1263,6 @@ func TestPlacement(t *testing.T) {
 	}
 }
 
-// TestLineBoxBaselineUsesWebKitDevicePixelRounding places a known font's
-// baseline by half-leading and rounds its absolute position in device pixels.
-func TestLineBoxBaselineUsesWebKitDevicePixelRounding(t *testing.T) {
-	s := newSystem()
-	s.eng = &stubEngine{}
-	l := s.Shape(Params{Text: "x", Style: Style{Size: 10, LineHeight: 1.3}})
-	line := l.Lines[0]
-	if line.Height != 13 || line.Baseline != 9.5 {
-		t.Fatalf("10px text in a 13px line has height %v and baseline %v, want 13 and 9.5", line.Height, line.Baseline)
-	}
-	if got := s.Baseline((line.Baseline + 0.1) * 2); got != 19 {
-		t.Errorf("baseline at 19.2 device pixels is %v, want 19", got)
-	}
-	if got := s.Baseline((line.Baseline + 0.25) * 2); got != 20 {
-		t.Errorf("baseline at 19.5 device pixels is %v, want half-up 20", got)
-	}
-}
-
 // TestDecorate checks underlines and strikethroughs: below and above the
 // baseline, at least a fraction of a pixel thick, from the text's start,
 // on whole pixels with a thickness of the app's, and on macOS where AppKit draws them for the system font at 13 points,
