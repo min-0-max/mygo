@@ -1494,6 +1494,7 @@ func line(p Params, text []rune, sl shapedLine, offset int, rtl bool, m lineMetr
 	}
 	size := p.Style.FontSize()
 	x0 := float32(math.MaxFloat32)
+	raised := float32(0)
 	starts := *buf
 	for _, run := range sl.runs {
 		runSize := size
@@ -1504,8 +1505,9 @@ func line(p Params, text []rune, sl shapedLine, offset int, rtl bool, m lineMetr
 				runSize = f.Size // a span of another size
 			}
 			if set && runSize != size {
-				own := (p.Style.LineHeight*runSize - f.Ascent - f.Descent) / 2
-				above, below = max(above, f.Ascent+own), max(below, f.Descent+own)
+				height := p.Style.LineHeight * runSize
+				own := baselineIn(height, f.Ascent, f.Descent)
+				above, below = max(above, own), max(below, height-own)
 			}
 		}
 		// A cluster holds the runes up to the next one of its run: the next
@@ -1549,10 +1551,12 @@ func line(p Params, text []rune, sl shapedLine, offset int, rtl bool, m lineMetr
 						// An inline object stands on the baseline, as high
 						// as it is and as deep, whatever font its run took.
 						g.Object, g.Advance, g.ID = true, sp.ObjectWidth, 0
+						raised = max(raised, sp.ObjectHeight+shift)
 						line.Ascent = max(line.Ascent, sp.ObjectHeight+shift)
 						line.Descent = max(line.Descent, sp.ObjectDescent-shift)
 						above, below = max(above, sp.ObjectHeight+shift), max(below, sp.ObjectDescent-shift)
 					case shift != 0 && g.Font != nil:
+						raised = max(raised, g.Font.Ascent+shift)
 						line.Ascent = max(line.Ascent, g.Font.Ascent+shift)
 						line.Descent = max(line.Descent, g.Font.Descent-shift)
 						above, below = max(above, g.Font.Ascent+shift), max(below, g.Font.Descent-shift)
@@ -1580,7 +1584,9 @@ func line(p Params, text []rune, sl shapedLine, offset int, rtl bool, m lineMetr
 		line.Baseline = *y + above
 	} else {
 		line.Height = max(m.lineHeight, line.Ascent+line.Descent)
-		line.Baseline = *y + (line.Height-line.Ascent-line.Descent)/2 + line.Ascent
+		// What stands on the baseline or is shifted off it stays below the
+		// top of the line.
+		line.Baseline = *y + max(baselineIn(line.Height, line.Ascent, line.Descent), raised)
 	}
 	for i := range line.Glyphs {
 		line.Glyphs[i].X -= x0
@@ -1589,6 +1595,18 @@ func line(p Params, text []rune, sl shapedLine, offset int, rtl bool, m lineMetr
 	*y += line.Height
 	*buf = starts
 	return line
+}
+
+// baselineIn returns how far below the top of a line of height the
+// baseline of a font of ascent and descent is. It is the rule of a line of
+// CSS in WebKit, which counts the metrics of a font and the place of the
+// baseline in whole units, so a line of a window and the same line of a
+// page have their text at the same height. The height is taken to 1/64, the
+// unit of a layout, so a product such as 1.4*12.5 stays what it means.
+func baselineIn(height, ascent, descent float32) float32 {
+	a, d := math.Round(float64(ascent)), math.Round(float64(descent))
+	h := math.Round(float64(height)*64) / 64
+	return float32(math.Floor((h-a-d)/2 + a))
 }
 
 // clustersAscend reports whether glyphs have a cluster each, ascending.
