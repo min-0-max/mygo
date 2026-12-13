@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"math"
 	"slices"
 
 	"github.com/egoist/mygo/internal/text"
@@ -398,7 +399,14 @@ func (t *heldText) emptied() *heldText {
 	return t
 }
 
-// textWidths measures the max-content and min-content widths of e's text.
+// layoutUnit is width on the next 1/64 of a DIP, the step in which a
+// browser keeps the width of a text.
+func layoutUnit(width float32) float32 {
+	return float32(math.Ceil(float64(width)*64) / 64)
+}
+
+// textWidths measures the max-content and min-content widths of e's text,
+// each in whole layout units.
 func (e *node) textWidths() [2]float32 {
 	p := e.textParams(0)
 	p.MaxLines = 0
@@ -408,13 +416,13 @@ func (e *node) textWidths() [2]float32 {
 	}
 	sys := textSystem()
 	l := sys.Layout(p)
-	w := [2]float32{l.Width, 0}
+	w := [2]float32{layoutUnit(l.Width), 0}
 	switch {
 	case e.noWrap:
 		w[1] = w[0]
 	case !e.single:
 		p.Width, p.NoBreakWords = 1, true
-		w[1] = sys.Layout(p).Width
+		w[1] = layoutUnit(sys.Layout(p).Width)
 	}
 	if t != nil {
 		// The layout's parameters own their strings, where the element's

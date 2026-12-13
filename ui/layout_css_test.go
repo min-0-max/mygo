@@ -168,3 +168,29 @@ func TestNoBreakSpaceText(t *testing.T) {
 		t.Errorf("the space is %v wide", space.w)
 	}
 }
+
+// A browser keeps a text's width in steps of 1/64, rounded up, so boxes
+// after a text stand where Chrome's stand.
+func TestTextWidthStandsOnTheLayoutGrid(t *testing.T) {
+	var texts []*node
+	var last *node
+	layoutIn(t, func(c *context) {
+		coreRow(c).AlignItems(Start).Children(func() {
+			for _, label := range []string{"official", "agentprobe", "Wallpaper"} {
+				texts = append(texts, coreText(c, label).FontSize(12.5).SingleLine())
+			}
+			last = coreBox(c).Size(10, 10)
+		})
+	})
+	var x float32
+	for _, text := range texts {
+		width := textSystem().Layout(text.textParams(0)).Width
+		if text.w*64 != float32(math.Ceil(float64(width*64))) {
+			t.Errorf("a text %v wide takes %v, want the next 1/64", width, text.w)
+		}
+		x += text.w
+	}
+	if last.x != x {
+		t.Errorf("the box after the texts stands at %v, want %v", last.x, x)
+	}
+}
