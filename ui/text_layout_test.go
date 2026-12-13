@@ -1,6 +1,9 @@
 package ui
 
-import "testing"
+import (
+	"math"
+	"testing"
+)
 
 // TestShapedLineHeight spaces the lines of shaped text as Font.LineHeight
 // says, and the caret follows them, as Element.LineHeight does for Text
@@ -26,8 +29,8 @@ func TestShapedLineHeight(t *testing.T) {
 
 // TestALineHeightBelowTheFontSetsTheLine gives a line the height that
 // LineHeight sets, also below the height of its font, as CSS does: the
-// half-leading is negative and the glyphs, centered on the line, overflow
-// it. A glyph from a fallback font of the same size does not make the line
+// half-leading is negative and the glyphs, centered on the line to a whole
+// unit, overflow it. A glyph from a fallback font of the same size does not make the line
 // taller either.
 func TestALineHeightBelowTheFontSetsTheLine(t *testing.T) {
 	plain := Font{Size: 20}
@@ -45,7 +48,8 @@ func TestALineHeightBelowTheFontSetsTheLine(t *testing.T) {
 				t.Errorf("line %d of %q is %v tall, want 20", i, text, line.Rect.H)
 			}
 			m := tight.Metrics()
-			want := line.Rect.Y + m.Ascent + (20-m.Ascent-m.Descent)/2
+			ascent, descent := math.Round(float64(m.Ascent)), math.Round(float64(m.Descent))
+			want := line.Rect.Y + float32(math.Floor((20-ascent-descent)/2+ascent))
 			if d := line.Baseline - want; d < -0.01 || d > 0.01 {
 				t.Errorf("the baseline of line %d of %q is %v, want %v", i, text, line.Baseline, want)
 			}

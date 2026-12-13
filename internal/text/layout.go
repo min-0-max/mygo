@@ -1480,8 +1480,8 @@ func line(p Params, text []rune, sl shapedLine, offset int, rtl bool, m lineMetr
 	// off the baseline and a span of another size, whose box is its own
 	// size times the line height. above and below are those extents.
 	set := p.Style.LineHeight > 0
-	half := (m.lineHeight - m.ascent - m.descent) / 2
-	above, below := m.ascent+half, m.descent+half
+	above := baselineIn(m.lineHeight, m.ascent, m.descent)
+	below := m.lineHeight - above
 	if cap(room) > 0 {
 		line.Glyphs = room
 	}

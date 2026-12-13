@@ -1234,7 +1234,7 @@ func TestFontOfKeptLayoutOutlivesFlush(t *testing.T) {
 // TestPlacement checks that glyphs go to the positions within a pixel the
 // system's text stack draws them at, and baselines to its whole pixels:
 // Core Graphics' two positions a pixel at 26 pixels an em, left of the pen,
-// and baselines down to the next pixel; GTK's whole pixels.
+// and baselines to the nearest pixel, half a pixel down; GTK's whole pixels.
 func TestPlacement(t *testing.T) {
 	s := newSystem()
 	l := s.Layout(Params{Text: "l", Style: Style{Size: 13}})
@@ -1246,8 +1246,11 @@ func TestPlacement(t *testing.T) {
 		if !same(at(10), at(10.49)) || same(at(10), at(10.5)) {
 			t.Error("not two positions a pixel")
 		}
-		if b := s.Baseline(20.01); b != 21 {
+		if b := s.Baseline(20.01); b != 20 {
 			t.Errorf("baseline 20.01 drawn at %v", b)
+		}
+		if b := s.Baseline(20.5); b != 21 {
+			t.Errorf("baseline 20.5 drawn at %v", b)
 		}
 	case "linux":
 		if !same(at(10), at(10.9)) {
@@ -1264,13 +1267,13 @@ func TestPlacement(t *testing.T) {
 }
 
 // TestLineBoxBaselineUsesWebKitDevicePixelRounding checks the metric-based
-// baseline before and after device-pixel snapping. CoreText supplies the font
-// metrics at 10 px, and the fractional device origin exercises half-up snap.
+// baseline before and after device-pixel snapping. WKWebView has the baseline
+// of 10 px text in a 13 px line 10 px below the top of the line, and the fractional device origin exercises half-up snap.
 func TestLineBoxBaselineUsesWebKitDevicePixelRounding(t *testing.T) {
 	s := newSystem()
 	l := s.Shape(Params{Text: "x", Style: Style{Family: "SF Mono", Size: 10, LineHeight: 1.3}})
 	line := l.Lines[0]
-	want := (line.Height-line.Ascent-line.Descent)/2 + line.Ascent
+	want := float32(10)
 	if line.Height != 13 || line.Baseline != want {
 		t.Fatalf("10px text in a 13px line has height %v and baseline %v for ascent/descent %v/%v, want %v", line.Height, line.Baseline, line.Ascent, line.Descent, want)
 	}

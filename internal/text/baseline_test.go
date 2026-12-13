@@ -29,3 +29,15 @@ func TestTheBaselineOfALineIsThatOfAPage(t *testing.T) {
 		t.Errorf("a height of 20 with a float error: baseline %g, want 15", got)
 	}
 }
+
+// A line of a set height and a line of the height of its font follow the
+// same rule.
+func TestTheLinesOfALayoutFollowTheBaselineOfAPage(t *testing.T) {
+	s := newSystem()
+	for _, height := range []float32{0, 1.5} {
+		line := s.Layout(Params{Text: "H", Style: Style{Size: 13, LineHeight: height}}).Lines[0]
+		if want := baselineIn(line.Height, line.Ascent, line.Descent); line.Baseline != want {
+			t.Errorf("line height %g: baseline %g, want %g", height, line.Baseline, want)
+		}
+	}
+}
