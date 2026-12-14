@@ -288,6 +288,14 @@ func (rt *engine) rasterizeIcon() (int, int, []byte) {
 	return j.cw, j.ch, mask
 }
 
+// iconBox returns box at the nearest whole DIPs, halves down and right, where
+// WebKit draws the svg element of a page: the strokes of an icon centered in
+// a row of an odd height stay whole.
+func iconBox(box Rect) Rect {
+	box.X, box.Y = float32(math.Floor(float64(box.X)+0.5)), float32(math.Floor(float64(box.Y)+0.5))
+	return box
+}
+
 // drawSVG paints an SVG in its own colors, with current for currentColor,
 // scaled into box as fit says and placed pos from the middle of the room
 // around it (ObjectPosition), clipped to radius and in gray if gray.

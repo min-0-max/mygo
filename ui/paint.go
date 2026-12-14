@@ -389,7 +389,7 @@ func (p *Painter) element(e *node) {
 				c = c.gray()
 			}
 			if !e.contentSet || !p.contentIcon(e, e.contentBox(), c) {
-				p.drawIcon(e.svg, e.contentBox(), c, e.rotate)
+				p.drawIcon(e.svg, iconBox(e.contentBox()), c, e.rotate)
 			}
 		case kindInput:
 			e.paintInput(p)
