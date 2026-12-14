@@ -110,7 +110,7 @@ func (e *node) layoutInput(cw, ch float32) {
 	// A single line, centered vertically in a taller box: text areas lay
 	// out in area.
 	if len(l.Lines) > 0 {
-		ed.originY += max((ch-l.Lines[0].Height)/2, 0)
+		ed.originY += max((ch-l.Lines[0].Height)/2, 0) + l.Lines[0].FieldShift()
 	}
 	// Text narrower than the box goes where TextAlign puts it: Start is
 	// the right of an input laid out right to left, whatever its text, as

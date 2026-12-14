@@ -1609,6 +1609,15 @@ func baselineIn(height, ascent, descent float32) float32 {
 	return float32(math.Floor((h-a-d)/2 + a))
 }
 
+// FieldShift returns how far the baseline of the line lies lower in a field
+// of one line: a page centers the box of the font in the field, not a line
+// whose baseline is a whole unit, so half a unit of the room above and below
+// the text stays.
+func (l *Line) FieldShift() float32 {
+	a, d := math.Round(float64(l.Ascent)), math.Round(float64(l.Descent))
+	return float32((float64(l.Height)-a-d)/2+a) - baselineIn(l.Height, l.Ascent, l.Descent)
+}
+
 // clustersAscend reports whether glyphs have a cluster each, ascending.
 func clustersAscend(glyphs []Glyph) bool {
 	last := -1

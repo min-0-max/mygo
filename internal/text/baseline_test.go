@@ -41,3 +41,14 @@ func TestTheLinesOfALayoutFollowTheBaselineOfAPage(t *testing.T) {
 		}
 	}
 }
+
+// A field of 18 with a text of 12 has its baseline at 13.5 in WKWebView, and
+// one of 20 with a text of 13 at 15.
+func TestTheBaselineOfAFieldIsThatOfAPage(t *testing.T) {
+	for _, c := range []struct{ ascent, descent, height, want float32 }{{11.6, 2.53, 18, 13.5}, {12.57, 2.74, 20, 15}} {
+		line := Line{Ascent: c.ascent, Descent: c.descent, Height: c.height}
+		if got := baselineIn(c.height, c.ascent, c.descent) + line.FieldShift(); got != c.want {
+			t.Errorf("height %g: baseline %g, want %g", c.height, got, c.want)
+		}
+	}
+}
