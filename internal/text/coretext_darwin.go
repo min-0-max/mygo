@@ -120,6 +120,7 @@ var ct struct {
 	fontGetAscent         func(font uintptr) float64
 	fontGetDescent        func(font uintptr) float64
 	fontGetLeading        func(font uintptr) float64
+	fontGetCapHeight      func(font uintptr) float64
 	fontGetSize           func(font uintptr) float64
 	fontGetMatrix         func(font uintptr) cgAffineTransform
 	fontGetSymbolicTraits func(font uintptr) uint32
@@ -262,6 +263,7 @@ func loadCoreText() error {
 	bind(text, &ct.fontGetAscent, "CTFontGetAscent")
 	bind(text, &ct.fontGetDescent, "CTFontGetDescent")
 	bind(text, &ct.fontGetLeading, "CTFontGetLeading")
+	bind(text, &ct.fontGetCapHeight, "CTFontGetCapHeight")
 	bind(text, &ct.fontGetSize, "CTFontGetSize")
 	bind(text, &ct.fontGetMatrix, "CTFontGetMatrix")
 	bind(text, &ct.fontGetSymbolicTraits, "CTFontGetSymbolicTraits")
@@ -999,12 +1001,13 @@ func (e *coreText) fontOf(font uintptr) *Font {
 	ct.retain(font)
 	color := ct.fontGetSymbolicTraits(font)&ctFontColorGlyphsTrait != 0
 	f := &Font{
-		Size:    float32(ct.fontGetSize(font)),
-		Ascent:  float32(ct.fontGetAscent(font)),
-		Descent: float32(ct.fontGetDescent(font)),
-		LineGap: float32(ct.fontGetLeading(font)),
-		native:  font,
-		shaded:  e.smooth && !color,
+		Size:      float32(ct.fontGetSize(font)),
+		Ascent:    float32(ct.fontGetAscent(font)),
+		Descent:   float32(ct.fontGetDescent(font)),
+		LineGap:   float32(ct.fontGetLeading(font)),
+		CapHeight: float32(ct.fontGetCapHeight(font)),
+		native:    font,
+		shaded:    e.smooth && !color,
 		// Smoothing thickens glyphs, whatever the user's setting.
 		thickens: !color,
 		color:    color,

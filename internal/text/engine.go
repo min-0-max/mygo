@@ -165,6 +165,9 @@ type Font struct {
 	// Ascent, Descent and LineGap are the font's vertical metrics in
 	// DIPs.
 	Ascent, Descent, LineGap float32
+	// CapHeight is the height of the font's capitals over the baseline in
+	// DIPs, as the font states it, or 0 when its engine does not give it.
+	CapHeight float32
 
 	native uintptr // the engine's font
 	// data is what an engine keeps of the font in Go, which lives as long

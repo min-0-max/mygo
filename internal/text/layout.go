@@ -1108,6 +1108,17 @@ func (s *System) Metrics(style Style) (ascent, descent, lineHeight float32) {
 	return m.ascent, m.descent, m.lineHeight
 }
 
+// CapHeight returns the height of the capitals of a style's font over the
+// baseline, as the font states it, or 0 when its engine does not give it.
+func (s *System) CapHeight(style Style) float32 {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if f := s.font(style); f != nil {
+		return f.CapHeight
+	}
+	return 0
+}
+
 // font returns the font of a style.
 func (s *System) font(style Style) *Font {
 	key := Style{Family: style.Family, Size: style.FontSize(), Weight: style.weight(), Italic: style.Italic}

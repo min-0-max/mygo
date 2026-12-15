@@ -46,6 +46,10 @@ func (f Font) style() text.Style {
 // between lines.
 type FontMetrics struct {
 	Ascent, Descent, LineGap float32
+	// CapHeight is the height of the capitals over the baseline, as the
+	// font states it, or 0 when the platform's text engine does not give
+	// it.
+	CapHeight float32
 }
 
 // Metrics returns the font's metrics.
@@ -53,7 +57,7 @@ func (f Font) Metrics() FontMetrics {
 	style := f.style()
 	style.LineHeight = 0
 	a, d, h := text.Shared().Metrics(style)
-	return FontMetrics{Ascent: a, Descent: d, LineGap: max(h-a-d, 0)}
+	return FontMetrics{Ascent: a, Descent: d, LineGap: max(h-a-d, 0), CapHeight: text.Shared().CapHeight(style)}
 }
 
 // Glyph is a glyph of text that Shape placed, which Painter.Glyphs draws.

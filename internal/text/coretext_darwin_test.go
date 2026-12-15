@@ -594,3 +594,14 @@ func TestCoreTextSystemWeightBetweenNamedWeights(t *testing.T) {
 		t.Fatalf("the system font is %v wide at 500, %v at 550 and %v at 600, want 550 between the others", w500, w550, w600)
 	}
 }
+
+// TestCapHeight checks that a font states the height of its capitals, under its ascent.
+func TestCapHeight(t *testing.T) {
+	s := Shared()
+	style := Style{Family: "Helvetica", Size: 20}
+	got := s.CapHeight(style)
+	ascent, _, _ := s.Metrics(style)
+	if got <= 0 || got >= ascent {
+		t.Errorf("CapHeight %v, want over 0 and under the ascent %v", got, ascent)
+	}
+}
