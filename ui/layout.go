@@ -33,6 +33,24 @@ func (e *node) m(i int) float32 {
 func (e *node) marginX() float32 { return e.m(1) + e.m(3) }
 func (e *node) marginY() float32 { return e.m(0) + e.m(2) }
 
+// scrollRoom returns the size of the view in the direction that e lays its children in, when e scrolls in that direction, its content of
+// cw by ch leaves room in the view of vw by vh and a child grows into that room. It returns 0 otherwise.
+func (e *node) scrollRoom(vw, vh, cw, ch float32) float32 {
+	view, content, flag := vh, ch, uint32(flagScrollY)
+	if e.row {
+		view, content, flag = vw, cw, flagScrollX
+	}
+	if e.grid || e.flags&flag == 0 || content >= view || view >= inf {
+		return 0
+	}
+	for c := e.first; c != nil; c = c.next {
+		if c.grow > 0 && c.flags&flagAbsolute == 0 && !c.hidden {
+			return view
+		}
+	}
+	return 0
+}
+
 func (e *node) scrolls() bool { return e.flags&(flagScrollX|flagScrollY) != 0 }
 
 // clampW and clampH apply the min and max sizes.
@@ -635,6 +653,16 @@ func computeBox(e *node, w, h float32) {
 			// leaves it less room.
 			uw, uh = boxLayout(e, lw, lh, true)
 			laidW, laidH = lw, lh
+			// Content that leaves room in the direction it scrolls in is laid in the view, whose free room its growing children take,
+			// as CSS lays the items of a flex container that scrolls.
+			if main := e.scrollRoom(max(cw-e.gutter.v, 0), max(ch-e.gutter.h, 0), uw, uh); main > 0 {
+				if e.row {
+					lw = main
+				} else {
+					lh = main
+				}
+				uw, uh = boxLayout(e, lw, lh, true)
+			}
 		}
 		if bar <= 0 {
 			break

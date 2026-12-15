@@ -453,3 +453,22 @@ func TestElementTreeReportsAParagraph(t *testing.T) {
 		t.Errorf("the text reads the role %v, want RoleText", got.Role)
 	}
 }
+
+// TestElementShown checks that an element that stands partly outside a clip keeps its box and shows the part inside the clip, and that an
+// element outside the clip shows no part.
+func TestElementShown(t *testing.T) {
+	tt := NewTester(func(c *Context) {
+		Column(c).Size(100, 100).Clip().Children(func() {
+			Button(c, "Half").Absolute().Left(90).Top(0).Size(20, 20)
+			Button(c, "Out").Absolute().Left(120).Top(0).Size(20, 20)
+		})
+	}, 400, 300)
+	tree := tt.ElementTree()
+	half, out := findElement(t, tree, "Half"), findElement(t, tree, "Out")
+	if half.Bounds.W <= 10 || half.Shown.X != half.Bounds.X || half.Shown.W != 10 || half.Shown.H != 20 {
+		t.Errorf("the half clipped button has the box %+v and shows %+v", half.Bounds, half.Shown)
+	}
+	if out.Bounds.W <= 0 || out.Shown.W > 0 {
+		t.Errorf("the clipped button has the box %+v and shows %+v", out.Bounds, out.Shown)
+	}
+}

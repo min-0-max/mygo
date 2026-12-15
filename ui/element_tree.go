@@ -30,6 +30,9 @@ type ElementNode struct {
 	Text string
 	// Bounds is the element's visible box, in the window's DIPs.
 	Bounds Rect
+	// Shown is the part of Bounds that the elements around it leave in view, in the window's DIPs: the part that takes the pointer.
+	// It is empty for an element that is scrolled out of view, invisible or inert.
+	Shown Rect
 	// Actions are the actions the element takes.
 	Actions Actions
 	// Inert is set on an element behind a dialog (Element.Modal). It keeps
@@ -219,6 +222,7 @@ func (rt *engine) elementTree() []ElementNode {
 				Label:      n.Label,
 				Text:       texts[n.ID],
 				Bounds:     Rect{X: float32(n.Bounds.X), Y: float32(n.Bounds.Y), W: float32(n.Bounds.W), H: float32(n.Bounds.H)},
+				Shown:      styles[n.ID].shown,
 				Actions:    Actions(n.Actions),
 				Inert:      seen != nil && !seen[n.ID],
 				Disabled:   n.States&platform.AccessDisabled != 0,
@@ -236,11 +240,12 @@ func (rt *engine) elementTree() []ElementNode {
 	return build(top)
 }
 
-// elementStyle is the font size, font weight and corner radius of an element of the last frame.
+// elementStyle is the font size, font weight, corner radius and box in view of an element of the last frame.
 type elementStyle struct {
 	size   float32
 	weight int
 	radius [4]float32
+	shown  Rect
 }
 
 // elementStyles returns the font size, font weight and corner radius of every element of the last frame, by element ID.
@@ -250,7 +255,7 @@ func (rt *engine) elementStyles() map[uint64]elementStyle {
 	walk = func(e *node) {
 		for ; e != nil; e = e.next {
 			ts := e.resolvedText()
-			styles[e.id] = elementStyle{size: ts.size, weight: ts.weight, radius: e.radius}
+			styles[e.id] = elementStyle{size: ts.size, weight: ts.weight, radius: e.radius, shown: Rect{e.st.vx, e.st.vy, e.st.vw, e.st.vh}}
 			walk(e.first)
 		}
 	}
