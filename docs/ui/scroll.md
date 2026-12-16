@@ -26,6 +26,23 @@ ui.Scroll(c).Grow(1).Padding(16).Gap(12).Children(func() {
 Give them a size, or grow them in their parent. For the rows of a
 collection, use a [list](list.md), which builds only those in view.
 
+The children are laid out in the size of the container, as the items of a
+CSS flex container that scrolls: they grow into the room they leave, and
+shrink to their minimum sizes before the container scrolls past what is
+left over. `Shrink(0)` keeps the size of a child, as a box of a set height
+whose content is smaller or clipped, and `MinWidth` and `MinHeight` say how
+far one shrinks, as a tab whose title is cut short:
+
+```go
+ui.ScrollHorizontal(c).Children(func() {
+	for _, tab := range app.tabs {
+		ui.Box(c).Width(180).MinWidth(80).Children(func() {
+			ui.Text(c, tab.Title).SingleLine()
+		})
+	}
+})
+```
+
 Laid out [right to left](right-to-left.md), a container scrolling sideways
 shows the start of its content, at the right, first, and `ScrollState.X`
 counts from there: 0 is the start and `MaxX` the end, as Flutter's offsets
@@ -95,7 +112,7 @@ there scrolls both:
 ```go
 ui.Scroll(c).Fill().Children(func() {
 	ui.ScrollHorizontal(c).Shrink(0).Children(func() {
-		ui.Column(c).Width(app.tableWidth()).Children(func() {
+		ui.Column(c).Width(app.tableWidth()).Shrink(0).Children(func() {
 			ui.Row(c).Background(t.Surface).Sticky().Top(0).Children(func() {
 				ui.Checkbox(c, &app.all, "").Background(t.Surface).Sticky().Start(0)
 				headerCells(c)

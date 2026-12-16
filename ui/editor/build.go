@@ -92,7 +92,7 @@ func (ed *editor) build(c *ui.Context, buf *Buffer, o options) ui.Element {
 		if _, diff := ed.o.decor.(*diffSide); !diff {
 			ed.view.measureWraps(0, time.Second)
 		}
-		e.Height(float32(ed.view.heights.total()))
+		e.Height(float32(ed.view.heights.total())).Shrink(0)
 		ed.scrollY = 0
 	} else if ed.r.W > 0 {
 		// Scroll to what moved before building what depends on it.

@@ -428,7 +428,7 @@ func DefaultCompletions(c *ui.Context, panel ui.Element, m *CompletionMenu) {
 					break
 				}
 				row := m.Item(i).Row().Justify(ui.Start).Gap(t.Space(2)).AlignItems(ui.Center).Padding(t.Space(0.5), t.Space(1.5)).
-					Radius(t.Radius - 2).Height(lh + 2)
+					Radius(t.Radius - 2).Height(lh + 2).Shrink(0)
 				if i == m.Selected() {
 					row.Background(t.Accent.Alpha(0.18))
 				}

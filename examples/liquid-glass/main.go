@@ -335,7 +335,7 @@ func (g *gallery) mergedPage(c *ui.Context) {
 			ui.Slider(c, &g.merge, 0, 48).Width(360)
 			ui.Textf(c, "%d", int(g.merge)).FontSize(12)
 		})
-		ui.Box(c).Height(340).Radius(16).Gradient(ui.Hex("#111827"), ui.Hex("#4c1d95"), 135).Children(func() {
+		ui.Box(c).Height(340).Shrink(0).Radius(16).Gradient(ui.Hex("#111827"), ui.Hex("#4c1d95"), 135).Children(func() {
 			ui.Scroll(c).Fill().Padding(80, 18, 18).Gap(10).Children(func() {
 				for i := range 10 {
 					a, b := cards[i%len(cards)][0], cards[i%len(cards)][1]
@@ -388,7 +388,7 @@ func (g *gallery) interactivePage(c *ui.Context) {
 				}
 			}
 		})
-		ui.Box(c).Height(260).Radius(18).Gradient(ui.Hex("#0ea5e9"), ui.Hex("#a855f7"), 135).Children(func() {
+		ui.Box(c).Height(260).Shrink(0).Radius(18).Gradient(ui.Hex("#0ea5e9"), ui.Hex("#a855f7"), 135).Children(func() {
 			b := ui.Box(c).Absolute().Left(28).Top(28).Size(220, 120).Radius(28).Material(glass.Glass{Interactive: true}).Children(func() {
 				ui.Text(c, "A pane of interactive glass").Bold().TextColor(ui.RGB(255, 255, 255))
 			})
@@ -402,7 +402,7 @@ func (g *gallery) interactivePage(c *ui.Context) {
 func (g *gallery) edgesPage(c *ui.Context) {
 	body(c, "Content scrolling under a bar, faded or frosted by macOS's scroll edge effect.", func() {
 		ui.Segmented(c, &g.edge, "Soft", "Hard", "Progressive blur").Label("Edge")
-		ui.Box(c).Height(400).Radius(16).Background(ui.Hex("#0b1020")).Clip().Children(func() {
+		ui.Box(c).Height(400).Shrink(0).Radius(16).Background(ui.Hex("#0b1020")).Clip().Children(func() {
 			ui.Scroll(c).Fill().Padding(84, 16, 16).Gap(10).Children(func() {
 				for i := range 14 {
 					a, b := cards[i%len(cards)][0], cards[i%len(cards)][1]
@@ -435,7 +435,7 @@ func (g *gallery) clarityPage(c *ui.Context) {
 	body(c, "Clarity makes a pane as large as a sidebar clearer, so what is under it reads through. "+
 		"The three panes cover the same text and swatches: 0 is macOS's frosted material, 1 is nearly clear. "+
 		"Panes up to 100 DIPs, as buttons, keep their material whatever the clarity; it takes full effect from 200.", func() {
-		ui.Row(c).Height(340).Gap(12).AlignItems(ui.Stretch).Children(func() {
+		ui.Row(c).Height(340).Shrink(0).Gap(12).AlignItems(ui.Stretch).Children(func() {
 			for _, k := range []struct {
 				value float32
 				about string
@@ -466,7 +466,7 @@ func (g *gallery) clarityPage(c *ui.Context) {
 
 func (g *gallery) blurPage(c *ui.Context) {
 	body(c, "A backdrop blur, even or fading along a gradient, without the glass's rim.", func() {
-		ui.Box(c).Height(360).Radius(16).Background(ui.Hex("#0b1020")).Clip().Children(func() {
+		ui.Box(c).Height(360).Shrink(0).Radius(16).Background(ui.Hex("#0b1020")).Clip().Children(func() {
 			ui.Scroll(c).Fill().Padding(84, 16, 16).Gap(10).Children(func() {
 				for i := range 14 {
 					a, b := cards[i%len(cards)][0], cards[i%len(cards)][1]

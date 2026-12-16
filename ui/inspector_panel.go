@@ -456,7 +456,7 @@ func (in *inspector) breadcrumbs(c *context) {
 	}
 	coreRow(c).Height(24).Shrink(0).Background(pal.toolbar).BorderWidth(1, 0, 0, 0).BorderColor(pal.border).Children(func() {
 		coreScrollHorizontal(c).TrackScroll(&in.crumbs).Grow(1).MinWidth(0).Children(func() {
-			coreRow(c).Gap(1).PaddingX(4).FillHeight().AlignItems(Center).Children(func() {
+			coreRow(c).Gap(1).PaddingX(4).FillHeight().Shrink(0).AlignItems(Center).Children(func() {
 				for k := len(path) - 1; k >= 0; k-- {
 					n := &in.nodes[path[k]]
 					crumb := coreBox(c).Key(n.key).PaddingX(6).PaddingY(2).Radius(3).Label(n.name)

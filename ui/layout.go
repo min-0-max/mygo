@@ -33,22 +33,17 @@ func (e *node) m(i int) float32 {
 func (e *node) marginX() float32 { return e.m(1) + e.m(3) }
 func (e *node) marginY() float32 { return e.m(0) + e.m(2) }
 
-// scrollRoom returns the size of the view in the direction that e lays its children in, when e scrolls in that direction, its content of
-// cw by ch leaves room in the view of vw by vh and a child grows into that room. It returns 0 otherwise.
-func (e *node) scrollRoom(vw, vh, cw, ch float32) float32 {
-	view, content, flag := vh, ch, uint32(flagScrollY)
+// scrollsMain reports whether e lays its children in a line or lines along a direction it scrolls in. As CSS lays the items of a flex
+// container that scrolls, they are laid in its view: they grow into the room they leave and shrink to their minimums as they overflow it,
+// and it scrolls by what is still past it.
+func (e *node) scrollsMain() bool {
+	if e.grid {
+		return false
+	}
 	if e.row {
-		view, content, flag = vw, cw, flagScrollX
+		return e.flags&flagScrollX != 0
 	}
-	if e.grid || e.flags&flag == 0 || content >= view || view >= inf {
-		return 0
-	}
-	for c := e.first; c != nil; c = c.next {
-		if c.grow > 0 && c.flags&flagAbsolute == 0 && !c.hidden {
-			return view
-		}
-	}
-	return 0
+	return e.flags&flagScrollY != 0
 }
 
 func (e *node) scrolls() bool { return e.flags&(flagScrollX|flagScrollY) != 0 }
@@ -642,10 +637,11 @@ func computeBox(e *node, w, h float32) {
 	laidW, laidH := float32(-1), float32(-1)
 	for {
 		lw, lh := max(cw-e.gutter.v, 0), max(ch-e.gutter.h, 0)
-		if e.flags&flagScrollX != 0 {
+		main := e.scrollsMain()
+		if e.flags&flagScrollX != 0 && !(main && e.row) {
 			lw = inf
 		}
-		if e.flags&flagScrollY != 0 {
+		if e.flags&flagScrollY != 0 && !(main && !e.row) {
 			lh = inf
 		}
 		if lw != laidW || lh != laidH {
@@ -653,16 +649,6 @@ func computeBox(e *node, w, h float32) {
 			// leaves it less room.
 			uw, uh = boxLayout(e, lw, lh, true)
 			laidW, laidH = lw, lh
-			// Content that leaves room in the direction it scrolls in is laid in the view, whose free room its growing children take,
-			// as CSS lays the items of a flex container that scrolls.
-			if main := e.scrollRoom(max(cw-e.gutter.v, 0), max(ch-e.gutter.h, 0), uw, uh); main > 0 {
-				if e.row {
-					lw = main
-				} else {
-					lh = main
-				}
-				uw, uh = boxLayout(e, lw, lh, true)
-			}
 		}
 		if bar <= 0 {
 			break
@@ -684,9 +670,9 @@ func computeBox(e *node, w, h float32) {
 		e.gutter = g
 	}
 	vw, vh := max(cw-e.gutter.v, 0), max(ch-e.gutter.h, 0)
-	if e.flags&flagScrollX != 0 && uw < vw && e.rtl() {
+	if e.flags&flagScrollX != 0 && uw < vw && e.rtl() && !(e.row && e.scrollsMain()) {
 		// Laid out from the right of what the content takes, which goes
-		// at the right of the container.
+		// at the right of the container. A row is laid in the view.
 		for c := e.first; c != nil; c = c.next {
 			if c.flags&flagAbsolute == 0 {
 				c.x += vw - uw
@@ -835,7 +821,7 @@ func flexLayout(e *node, cw, ch float32, commit bool) (usedW, usedH float32) {
 			}
 			if v, ok := c.minH.lower(base(ch)); ok {
 				it.minMain = v
-			} else if !c.scrolls() && c.flags&flagClipY == 0 && c.grow == 0 {
+			} else if !c.scrolls() && c.flags&flagClipY == 0 && (c.grow == 0 || e.scrollsMain()) {
 				it.minMain = min(heightAt(c, crossOf(c, cw, align, e.wrap), inf), it.maxMain)
 				if v, ok := c.height.resolve(base(ch)); ok {
 					it.minMain = min(it.minMain, v)
@@ -1019,6 +1005,9 @@ func flexLayout(e *node, cw, ch float32, commit bool) (usedW, usedH float32) {
 	contentMain := mainSize
 	if !finite(contentMain) {
 		contentMain = usedMain
+	} else if e.scrollsMain() {
+		// Reversed items go from the end of all it scrolls over.
+		contentMain = max(contentMain, usedMain)
 	}
 	contentCross := crossSize
 	if !finite(contentCross) {

@@ -601,7 +601,7 @@ func DiffView(c *ui.Context, d *DiffState) ui.Element {
 		})
 		if d.FitContent {
 			d.fit()
-			root.Height(float32(d.eds[1].view.heights.total()))
+			root.Height(float32(d.eds[1].view.heights.total())).Shrink(0)
 		}
 		return root
 	}
@@ -678,7 +678,7 @@ func DiffView(c *ui.Context, d *DiffState) ui.Element {
 	})
 	if d.FitContent {
 		d.fit()
-		row.Height(float32(max(d.eds[0].view.heights.total(), d.eds[1].view.heights.total())))
+		row.Height(float32(max(d.eds[0].view.heights.total(), d.eds[1].view.heights.total()))).Shrink(0)
 	}
 	return row
 }
