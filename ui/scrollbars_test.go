@@ -19,7 +19,7 @@ func TestScrollbarsHiddenPreservesScrollingAndContentInput(t *testing.T) {
 						scroll := coreScrollBoth(c).Size(100, 100).Scrollbars(visible).TrackScroll(&track)
 						st = scroll.st
 						scroll.Children(func() {
-							content := coreBox(c).Size(400, 400).Focusable().Cursor(CursorPointer)
+							content := coreBox(c).Size(400, 400).Shrink(0).Focusable().Cursor(CursorPointer)
 							content.flags |= flagClickable
 							if content.Clicked() {
 								clicks++
@@ -72,7 +72,7 @@ func TestScrollbarsHiddenCancelsActiveDragWithoutContentClick(t *testing.T) {
 		scroll := coreScrollBoth(c).Size(100, 100).Scrollbars(visible).Key("target")
 		st = scroll.st
 		scroll.Children(func() {
-			content := coreBox(c).Size(400, 400).Cursor(CursorText)
+			content := coreBox(c).Size(400, 400).Shrink(0).Cursor(CursorText)
 			content.flags |= flagClickable
 			if content.Clicked() {
 				clicks++
@@ -121,7 +121,7 @@ func TestScrollbarsPolicyResetsByOmissionWithoutRelayout(t *testing.T) {
 			scroll.Scrollbars(false)
 		}
 		st = scroll.st
-		scroll.Children(func() { coreBox(c).Size(100, 400) })
+		scroll.Children(func() { coreBox(c).Size(100, 400).Shrink(0) })
 	}, 140, 140)
 	defer tt.rt.close()
 	tt.Move(50, 50)
@@ -142,10 +142,10 @@ func TestScrollbarsPolicyDoesNotInheritAndDoesNotHideNeighbor(t *testing.T) {
 		coreRow(c).Scrollbars(false).Children(func() {
 			scroll := coreScroll(c).Size(100, 100).Scrollbars(false)
 			hidden = scroll.st
-			scroll.Children(func() { coreBox(c).Size(100, 400) })
+			scroll.Children(func() { coreBox(c).Size(100, 400).Shrink(0) })
 			scroll = coreScroll(c).Size(100, 100)
 			normal = scroll.st
-			scroll.Children(func() { coreBox(c).Size(100, 400) })
+			scroll.Children(func() { coreBox(c).Size(100, 400).Shrink(0) })
 		})
 	}, 240, 140)
 	defer tt.rt.close()
@@ -200,7 +200,7 @@ func TestScrollbarsPolicyChangesOnlyIndicatorPixels(t *testing.T) {
 				theme.Scrollbar = RGB(240, 20, 30)
 				c.SetTheme(&theme)
 				coreScrollBoth(c).Size(100, 100).Scrollbars(visible).Children(func() {
-					coreBox(c).Size(400, 400).Background(RGB(255, 255, 255))
+					coreBox(c).Size(400, 400).Shrink(0).Background(RGB(255, 255, 255))
 				})
 			}, 140, 140)
 			defer tt.rt.close()
@@ -256,7 +256,7 @@ func TestScrollbarsFinalFluentValueKeepsVisibleThumbDrag(t *testing.T) {
 	tt := coreNewTester(func(c *context) {
 		scroll := coreScrollBoth(c).Size(100, 100).Scrollbars(false).Scrollbars(true).Key("target")
 		st = scroll.st
-		scroll.Children(func() { coreBox(c).Size(400, 400) })
+		scroll.Children(func() { coreBox(c).Size(400, 400).Shrink(0) })
 	}, 140, 140)
 	defer tt.rt.close()
 	tt.Move(50, 50)
@@ -293,7 +293,7 @@ func TestKeepScrollbars(t *testing.T) {
 					if !tall {
 						size = 50
 					}
-					coreBox(c).Size(size, size).Background(RGB(255, 255, 255))
+					coreBox(c).Size(size, size).Shrink(0).Background(RGB(255, 255, 255))
 				})
 			}, 140, 140)
 			defer tt.rt.close()

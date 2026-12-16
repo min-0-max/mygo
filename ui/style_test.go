@@ -906,7 +906,7 @@ func TestInvisible(t *testing.T) {
 func TestClipOneWay(t *testing.T) {
 	img := coreRender(func(c *context) {
 		coreBox(c).Size(50, 50).Margin(20).ClipX().Children(func() {
-			coreBox(c).Size(100, 100).Margin(-10, 0, 0, -10).Background(RGB(255, 0, 0))
+			coreBox(c).Size(100, 100).Shrink(0).Margin(-10, 0, 0, -10).Background(RGB(255, 0, 0))
 		})
 	}, 150, 150, 1)
 	red := func(x, y int) bool { c := img.RGBAAt(x, y); return c.R == 255 && c.G == 0 }
@@ -923,7 +923,7 @@ func TestScrollBoth(t *testing.T) {
 	var content Rect
 	tt := coreNewTester(func(c *context) {
 		sc = coreScrollBoth(c).Size(100, 100).Children(func() {
-			coreBox(c).Size(400, 300).Draw(func(p *Painter, r Rect) { content = r })
+			coreBox(c).Size(400, 300).Shrink(0).Draw(func(p *Painter, r Rect) { content = r })
 		})
 	}, 200, 200)
 	tt.Scroll(50, 50, 30, 40)
@@ -951,7 +951,7 @@ func TestScrollbarInsets(t *testing.T) {
 	var content Rect
 	tt := coreNewTester(func(c *context) {
 		sc = coreScroll(c).Size(100, 200).ScrollbarInsets(50, 4, 10).Children(func() {
-			coreBox(c).Size(100, 800).Draw(func(p *Painter, r Rect) { content = r })
+			coreBox(c).Size(100, 800).Shrink(0).Draw(func(p *Painter, r Rect) { content = r })
 		})
 	}, 200, 200)
 	tt.Move(50, 100)
@@ -988,7 +988,7 @@ func TestScrollbarCursor(t *testing.T) {
 	tt := coreNewTester(func(c *context) {
 		coreRow(c).Children(func() {
 			sc = coreScroll(c).Size(100, 200).Children(func() {
-				coreBox(c).Size(100, 800).Cursor(CursorText).Draw(func(p *Painter, r Rect) { content = r })
+				coreBox(c).Size(100, 800).Shrink(0).Cursor(CursorText).Draw(func(p *Painter, r Rect) { content = r })
 			})
 			coreBox(c).Size(100, 200).Cursor(CursorPointer)
 		})

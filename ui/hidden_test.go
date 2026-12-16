@@ -168,7 +168,7 @@ func TestHiddenKeepsState(t *testing.T) {
 	tt := coreNewTester(func(c *context) {
 		coreColumn(c).Hidden(hide).Children(func() {
 			sc := coreScroll(c).Size(100, 100).Label("scroll").Children(func() {
-				coreBox(c).Size(100, 400)
+				coreBox(c).Size(100, 400).Shrink(0)
 			})
 			scroll = sc.id
 			n := coreLocal(sc, "n", func() int { return 0 })

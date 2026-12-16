@@ -158,7 +158,7 @@ func TestThemedMetrics(t *testing.T) {
 			text = coreText(c, "big")
 			rem = c.Theme().Rem(1)
 			scroll = coreScroll(c).Height(50).Children(func() {
-				coreBox(c).Height(500)
+				coreBox(c).Height(500).Shrink(0)
 			})
 		})
 	}, 400, 400)

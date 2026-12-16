@@ -22,7 +22,7 @@ func (f *scrollFixture) view(c *context) {
 	s := coreScroll(c).Direction(f.direction).Size(200, 100).ThinScrollbars(f.thin)
 	f.scroll = s.st
 	s.Children(func() {
-		f.content = coreBox(c).Height(f.tall).st
+		f.content = coreBox(c).Height(f.tall).Shrink(0).st
 	})
 }
 
@@ -150,7 +150,7 @@ func TestClassicScrollbarsBoth(t *testing.T) {
 	tt := coreNewTesterWith(func(c *context) {
 		e := coreScrollBoth(c).Size(200, 100)
 		s = e.st
-		e.Children(func() { coreBox(c).Size(190, 300) })
+		e.Children(func() { coreBox(c).Size(190, 300).Shrink(0) })
 	}, 300, 200, TesterOptions{Preferences: classic})
 	defer tt.rt.close()
 	if s.gutter.v != 17 || s.gutter.h != 17 {
@@ -228,7 +228,7 @@ func TestClassicScrollbarsWidenAContainerSizedByItsContent(t *testing.T) {
 		s := coreScroll(c).Absolute().Left(10).Top(10).MaxHeight(100).ThinScrollbars(true)
 		scroll = s.st
 		s.Children(func() {
-			content = coreBox(c).Width(100).Height(tall).st
+			content = coreBox(c).Width(100).Height(tall).Shrink(0).st
 		})
 	}
 	tt := coreNewTesterWith(view, 300, 200, TesterOptions{Preferences: classic})

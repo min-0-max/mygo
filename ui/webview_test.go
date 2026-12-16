@@ -200,11 +200,11 @@ func TestWebViewClipped(t *testing.T) {
 		coreColumn(c).Fill().AlignItems(Stretch).Children(func() {
 			coreTextInput(c, &text).Label("Name")
 			coreScroll(c).Grow(1).Children(func() {
-				coreBox(c).Height(100)
+				coreBox(c).Height(100).Shrink(0)
 				if shown {
-					coreWebView(c, page).Height(300)
+					coreWebView(c, page).Height(300).Shrink(0)
 				}
-				coreBox(c).Height(400)
+				coreBox(c).Height(400).Shrink(0)
 			})
 		})
 	}, 300, 300)
@@ -394,7 +394,7 @@ func TestWebViewKey(t *testing.T) {
 		coreColumn(c).Fill().AlignItems(Stretch).Children(func() {
 			coreTextInput(c, &text).Label("Name")
 			reader := coreScroll(c).Grow(1).TrackScroll(&scroll).Children(func() {
-				coreWebView(c, page).Height(1000)
+				coreWebView(c, page).Height(1000).Shrink(0)
 			})
 			if reader.Shortcut(0, KeyJ) {
 				nexts++

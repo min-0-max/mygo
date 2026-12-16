@@ -442,7 +442,7 @@ func DefaultCompletions(c *ui.Context, panel ui.Element, m *CompletionMenu) {
 			}
 		})
 		if s := m.Selected(); s < len(items) && items[s].Documentation != "" {
-			ui.Box(c).Height(1).Background(t.Border).Margin(t.Space(1), 0)
+			ui.Box(c).Height(1).Shrink(0).Background(t.Border).Margin(t.Space(1), 0)
 			ui.Text(c, items[s].Documentation).FontSize(t.FontSize-1).TextColor(t.TextMuted).MaxWidth(t.Space(140)).Padding(t.Space(0.5), t.Space(1.5))
 		}
 	})

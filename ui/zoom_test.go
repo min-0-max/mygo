@@ -204,7 +204,7 @@ func TestZoomHitTesting(t *testing.T) {
 			}
 		})
 		coreScroll(c).TrackScroll(&scrollArea).Absolute().Top(60).Left(0).Size(100, 40).Children(func() {
-			coreBox(c).Size(100, 400)
+			coreBox(c).Size(100, 400).Shrink(0)
 		})
 		scrolled = scrollArea.Y
 	}

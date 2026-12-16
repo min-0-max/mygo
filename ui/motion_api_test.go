@@ -385,9 +385,9 @@ func TestInView(t *testing.T) {
 	var topIn, bottomIn bool
 	tt := coreNewTester(func(c *context) {
 		coreScroll(c).Size(100, 100).Children(func() {
-			top = coreBox(c).Key("top").Size(100, 60)
-			coreBox(c).Size(100, 200)
-			bottom = coreBox(c).Key("bottom").Size(100, 60)
+			top = coreBox(c).Key("top").Size(100, 60).Shrink(0)
+			coreBox(c).Size(100, 200).Shrink(0)
+			bottom = coreBox(c).Key("bottom").Size(100, 60).Shrink(0)
 			topIn, bottomIn = top.InView(), bottom.InView()
 		})
 	}, 200, 200)
@@ -408,9 +408,9 @@ func TestInViewMargin(t *testing.T) {
 	var allocs float64
 	tt := coreNewTester(func(c *context) {
 		coreScroll(c).Height(200).Children(func() {
-			coreBox(c).Height(260)
-			card := coreBox(c).Key("card").Height(100)
-			coreBox(c).Height(400)
+			coreBox(c).Height(260).Shrink(0)
+			card := coreBox(c).Key("card").Height(100).Shrink(0)
+			coreBox(c).Height(400).Shrink(0)
 			in, near, notNear = card.InView(), card.InViewMargin(80), card.InViewMargin(50)
 			below, above = card.InViewMargin(0, 0, 80, 0), card.InViewMargin(80, 0, 0, 0)
 			inside, deep = card.InViewMargin(-50), card.InViewMargin(-90)
@@ -656,7 +656,7 @@ func TestScrollToGlides(t *testing.T) {
 	var feed ScrollState
 	tt, now := clockTester(func(c *context) {
 		coreScroll(c).Size(100, 100).TrackScroll(&feed).Children(func() {
-			coreBox(c).Size(100, 1000)
+			coreBox(c).Size(100, 1000).Shrink(0)
 		})
 	}, 200, 200)
 	feed.ScrollTo(0, 500, Animation{Duration: 100 * time.Millisecond, Ease: Linear})

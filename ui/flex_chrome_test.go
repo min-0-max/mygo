@@ -35,9 +35,7 @@ type flexChromeCase struct {
 	Gap     float32          `json:"gap,omitempty"`
 	Padding float32          `json:"padding,omitempty"`
 	Items   []flexChromeItem `json:"items"`
-	// Differs says why this package gives other boxes than Chrome, where that is known: the case fails once it gives the same.
-	Differs string          `json:"differs,omitempty"`
-	Want    *flexChromeWant `json:"want,omitempty"`
+	Want    *flexChromeWant  `json:"want,omitempty"`
 }
 
 // flexChromeItem is an item, a column whose content is a box of a set size. Main and cross are along the container and across it.
@@ -96,17 +94,11 @@ func TestFlexChrome(t *testing.T) {
 				t.Fatal("Chrome has not laid it out: record it")
 			}
 			got := layFlexChrome(tc)
-			same := len(got.Items) == len(tc.Want.Items) && near(got.Scroll, tc.Want.Scroll)
+			same := len(got.Items) == len(tc.Want.Items) && nearChrome(got.Scroll, tc.Want.Scroll)
 			for i := 0; same && i < len(got.Items); i++ {
 				for k, v := range got.Items[i] {
-					same = same && near(v, tc.Want.Items[i][k])
+					same = same && nearChrome(v, tc.Want.Items[i][k])
 				}
-			}
-			if tc.Differs != "" {
-				if same {
-					t.Fatal("it is as in Chrome now: take differs away")
-				}
-				t.Skip(tc.Differs)
 			}
 			if !same {
 				t.Errorf("got  %v, scrolling by %v\nwant %v, scrolling by %v", got.Items, got.Scroll, tc.Want.Items, tc.Want.Scroll)
@@ -338,27 +330,87 @@ document.body.innerHTML = '<pre id=out>' + JSON.stringify(out) + '</pre>'
 	}
 }
 
-// An input is as wide as its Width at least, and an image as it is of itself, where that is less: Chrome gives 80 and 70 to each of two
-// inputs and two images of 70 by 70, which have a width of 80 in a row of 100 that does not stretch them.
-func TestFlexReplacedMinimum(t *testing.T) {
+// An input keeps its Width in a row, as what it shows is that wide, and shrinks from its Height to its line in a column: Chrome gives two
+// inputs 80 wide in a row of 100 80 each, and two 80 high in a column of 100 50 each.
+func TestFlexInputMinimum(t *testing.T) {
 	text := [2]string{}
-	var inputs, images [2]*node
-	picture := NewBitmap(image.NewRGBA(image.Rect(0, 0, 70, 70)))
+	var wide, high [2]*node
 	coreNewTester(func(c *context) {
 		coreRow(c).Width(100).AlignItems(Start).Children(func() {
-			for i := range inputs {
-				inputs[i] = coreTextInput(c, &text[i]).Width(80)
+			for i := range wide {
+				wide[i] = coreTextInput(c, &text[i]).Width(80)
 			}
 		})
-		coreRow(c).Width(100).AlignItems(Start).Children(func() {
-			for i := range images {
-				images[i] = coreImage(c, picture).Width(80)
+		coreColumn(c).Size(100, 100).Shrink(0).Children(func() {
+			for i := range high {
+				high[i] = coreTextInput(c, &text[i]).Height(80)
 			}
 		})
-	}, 100, 200)
-	for i := range inputs {
-		if inputs[i].w != 80 || images[i].w != 70 {
-			t.Errorf("input %d is %v wide and image %d %v, want 80 and 70", i, inputs[i].w, i, images[i].w)
+	}, 100, 300)
+	for i := range wide {
+		if wide[i].w != 80 || high[i].h != 50 {
+			t.Errorf("input %d is %v wide in the row and %v high in the column, want 80 and 50", i, wide[i].w, high[i].h)
+		}
+	}
+}
+
+// What has an AspectRatio makes the least size of its content along the container from its size across it. The boxes are those Chrome gives
+// each of two images of 70 by 70, and of two empty boxes with aspect-ratio: 1, in a container of 100 by 100.
+func TestFlexRatioMinimum(t *testing.T) {
+	picture := NewBitmap(image.NewRGBA(image.Rect(0, 0, 70, 70)))
+	for _, tc := range []struct {
+		row        bool
+		w, h       float32 // 0 if unset
+		start      bool    // does not stretch
+		image, box [2]float32
+	}{
+		{h: 80, start: true, image: [2]float32{70, 70}, box: [2]float32{50, 50}},
+		{h: 60, start: true, image: [2]float32{60, 60}, box: [2]float32{50, 50}},
+		{h: 80, image: [2]float32{100, 80}, box: [2]float32{100, 80}},
+		{w: 40, h: 80, image: [2]float32{40, 50}, box: [2]float32{40, 50}},
+		{w: 40, h: 60, image: [2]float32{40, 50}, box: [2]float32{40, 50}},
+		{w: 60, h: 80, image: [2]float32{60, 60}, box: [2]float32{60, 60}},
+		{w: 90, h: 80, image: [2]float32{90, 80}, box: [2]float32{90, 80}},
+		{w: 80, image: [2]float32{80, 80}, box: [2]float32{80, 80}},
+		{row: true, w: 80, h: 40, image: [2]float32{50, 40}, box: [2]float32{50, 40}},
+		{row: true, w: 80, h: 60, image: [2]float32{60, 60}, box: [2]float32{60, 60}},
+		{row: true, w: 80, h: 90, image: [2]float32{80, 90}, box: [2]float32{80, 90}},
+		{row: true, w: 60, h: 80, image: [2]float32{60, 80}, box: [2]float32{60, 80}},
+		{row: true, w: 80, start: true, image: [2]float32{70, 70}, box: [2]float32{50, 50}},
+	} {
+		lay := func(item func(c *context) *node) (items [2]*node) {
+			coreNewTester(func(c *context) {
+				e := coreColumn(c)
+				if tc.row {
+					e = coreRow(c)
+				}
+				e.Size(100, 100).AlignItems(Stretch).Children(func() {
+					for i := range items {
+						b := item(c)
+						if tc.w > 0 {
+							b.Width(tc.w)
+						}
+						if tc.h > 0 {
+							b.Height(tc.h)
+						}
+						if tc.start {
+							b.AlignSelf(Start)
+						}
+						items[i] = b
+					}
+				})
+			}, 200, 200)
+			return items
+		}
+		images := lay(func(c *context) *node { return coreImage(c, picture) })
+		boxes := lay(func(c *context) *node { return coreBox(c).AspectRatio(1) })
+		for i := range images {
+			if got := [2]float32{images[i].w, images[i].h}; got != tc.image {
+				t.Errorf("%+v: image %d is %v, want %v", tc, i, got, tc.image)
+			}
+			if got := [2]float32{boxes[i].w, boxes[i].h}; got != tc.box {
+				t.Errorf("%+v: box %d is %v, want %v", tc, i, got, tc.box)
+			}
 		}
 	}
 }

@@ -332,10 +332,10 @@ func slider(c *context, value *float64, lo, hi, step float64) *node {
 	// track, which spans the slider. Held, it grows into a lens of glass
 	// that the track shows through, as AppKit's does.
 	kw, kh := t.Space(5), t.Space(4)
-	s := sliderBase(c, value, lo, hi, step).Height(t.Space(5)).MinWidth(t.Space(20)).PaddingX(kw / 2).FocusRing(false)
+	s := sliderBase(c, value, lo, hi, step).Height(t.Space(5)).MinWidth(t.Space(20)).MinHeight(t.Space(5)).PaddingX(kw / 2).FocusRing(false)
 	ticks := tickCount(lo, hi, step)
 	if ticks > 0 {
-		s.Height(t.Space(7))
+		s.Height(t.Space(7)).MinHeight(t.Space(7))
 	}
 	frac := fraction(*value, lo, hi)
 	// Right to left, lo is at the right (sliderInput), and the track

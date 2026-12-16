@@ -11,7 +11,7 @@ func TestScrollbarLikeContainer(t *testing.T) {
 	var dragging bool
 	tt := coreNewTester(func(c *context) {
 		coreRow(c).Size(200, 200).Children(func() {
-			sc := coreScroll(c).Size(100, 200).Children(func() { coreBox(c).Size(100, content) })
+			sc := coreScroll(c).Size(100, 200).Children(func() { coreBox(c).Size(100, content).Shrink(0) })
 			sc.st.scrollY = offset
 			coreBox(c).Size(100, 200).Draw(func(p *Painter, r Rect) {
 				p.Scrollbar(Scrollbar{Box: r, View: r.H, Content: content, Offset: float32(offset)}, ScrollbarState{Dragging: dragging})

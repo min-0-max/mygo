@@ -142,7 +142,7 @@ func TestCacheAreaClipped(t *testing.T) {
 	var st *state
 	coreNewTester(func(c *context) {
 		e := coreBox(c).Size(100, 40).ClipX().ClipY().Cache().Children(func() {
-			coreBox(c).Size(400, 300).Background(RGB(255, 0, 0))
+			coreBox(c).Size(400, 300).Shrink(0).Background(RGB(255, 0, 0))
 		})
 		st = e.st
 	}, 600, 400)

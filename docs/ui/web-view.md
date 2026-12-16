@@ -251,7 +251,7 @@ article, _ := win.NewWebView(mygo.WebViewOptions{URL: "/article", ScrollToContai
 // In the view:
 ui.Scroll(c).Fill().Children(func() {
 	header(c)
-	ui.WebView(c, article).Height(app.articleHeight) // the page's height, which it tells the app
+	ui.WebView(c, article).Height(app.articleHeight).Shrink(0) // the page's height, which it tells the app
 	comments(c)
 })
 ```

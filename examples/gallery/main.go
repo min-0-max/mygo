@@ -1376,7 +1376,7 @@ func repeat(t ui.Track, n int) []ui.Track {
 func (g *gallery) drawing(c *ui.Context) {
 	t := c.Theme()
 	ui.Text(c, "Element.Draw paints with rectangles, shadows, paths and text. This drawing moves with the time of each frame, which paints it again without building the page.").TextColor(t.TextMuted)
-	ui.Box(c).Height(320).Radius(10).Background(t.Surface).Draw(func(p *ui.Painter, r ui.Rect) {
+	ui.Box(c).Height(320).Shrink(0).Radius(10).Background(t.Surface).Draw(func(p *ui.Painter, r ui.Rect) {
 		p.AnimationFrame()
 		phase := float64(p.Now().UnixMilli()%4000) / 4000 * 2 * math.Pi
 		// Bars.

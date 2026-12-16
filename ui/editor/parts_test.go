@@ -342,7 +342,7 @@ func TestDiffFitContentFoldsBeforeDrawn(t *testing.T) {
 		var h float32
 		tt := ui.NewTester(func(c *ui.Context) {
 			ui.Scroll(c).Fill().Children(func() {
-				ui.Box(c).Height(5000)
+				ui.Box(c).Height(5000).Shrink(0)
 				// A frame's bounds are the last frame's.
 				h = DiffView(c, d).FillWidth().Bounds().H
 			})

@@ -480,18 +480,37 @@ func autoMinWidth(c *node) float32 {
 	if c.scrolls() || c.flags&flagClipX != 0 {
 		return c.padX()
 	}
-	return max(c.clampW(leastWidth(c, -1), inf), c.padX())
+	return max(c.clampW(leastMain(c, true, -1, setHeight(c, -1)), inf), c.padX())
 }
 
-// leastWidth returns the content-based minimum width of an item of a row cw wide (-1 or inf when unknown), which has no minimum of its own
-// and does not clip sideways, as CSS has it (flexbox §4.5): the min-content width of its content, or its width where that is less. What an
-// input or an image shows has the size it has without a width.
-func leastWidth(c *node, cw float32) float32 {
-	set, ok := c.width.resolve(base(cw))
-	if !ok {
-		return contentWidth(c, false)
+// leastMain returns the content-based minimum size of an item along a row or a column, which has no minimum of its own and does not clip
+// that way, as CSS has it (flexbox §4.5): the least size of its content, or its Width or Height where that is less. The container is main
+// long, -1 or inf when unknown, and the item is across wide or high the other way, -1 where that follows from its size along the container:
+// an AspectRatio, as an image has, makes the least size of its content from it. What an input or an image shows is as wide as it is without
+// a Width.
+func leastMain(c *node, row bool, main, across float32) float32 {
+	size := c.height
+	if row {
+		size = c.width
 	}
-	return min(set, contentWidth(c, c.kind == kindInput || c.kind == kindImage))
+	set, ok := size.resolve(base(main))
+	var least float32
+	switch {
+	case row && ok && c.aspect > 0 && across >= 0:
+		least = across * c.aspect
+	case row:
+		least = contentWidth(c, ok && (c.kind == kindInput || c.kind == kindImage))
+	case across < 0:
+		least = measuredHeight(c, contentWidth(c, true))
+	case c.aspect > 0:
+		least = across / c.aspect
+	default:
+		least = measuredHeight(c, across)
+	}
+	if ok {
+		return min(set, least)
+	}
+	return least
 }
 
 // fitWidth returns the width of an element sized by its content within
@@ -528,6 +547,12 @@ func naturalHeight(e *node, w, cbH float32) float32 {
 	if e.aspect > 0 {
 		return w / e.aspect
 	}
+	return measuredHeight(e, w)
+}
+
+// measuredHeight returns the height of the element's content and padding
+// when it is w wide, whatever its Height.
+func measuredHeight(e *node, w float32) float32 {
 	for i := 0; i < e.nmeasure; i++ {
 		if m := e.measures[i]; m.availW == w {
 			return m.h
@@ -817,7 +842,7 @@ func flexLayout(e *node, cw, ch float32, commit bool) (usedW, usedH float32) {
 			if v, ok := c.minW.lower(base(cw)); ok {
 				it.minMain = v
 			} else if !c.scrolls() && c.flags&flagClipX == 0 {
-				it.minMain = min(leastWidth(c, cw), it.maxMain)
+				it.minMain = min(leastMain(c, true, cw, setHeight(c, ch)), it.maxMain)
 			}
 		} else {
 			if v, ok := c.maxH.upper(base(ch)); ok {
@@ -826,9 +851,14 @@ func flexLayout(e *node, cw, ch float32, commit bool) (usedW, usedH float32) {
 			if v, ok := c.minH.lower(base(ch)); ok {
 				it.minMain = v
 			} else if !c.scrolls() && c.flags&flagClipY == 0 && (c.grow == 0 || e.scrollsMain()) {
-				it.minMain = min(heightAt(c, crossOf(c, cw, align, e.wrap), inf), it.maxMain)
-				if v, ok := c.height.resolve(base(ch)); ok {
-					it.minMain = min(it.minMain, v)
+				// Measured only where it counts: for an item as high as its
+				// basis says, or asked to shrink.
+				if c.basis.u != unitAuto || finite(ch) && c.shrink > 0 {
+					across := float32(-1)
+					if !widthFollows(c, cw, ch, align, e.wrap) {
+						across = crossOf(c, cw, align, e.wrap)
+					}
+					it.minMain = min(leastMain(c, false, ch, across), it.maxMain)
 				}
 			}
 		}
@@ -898,6 +928,8 @@ func flexLayout(e *node, cw, ch float32, commit bool) (usedW, usedH float32) {
 					it.cross = c.clampW(v, cw)
 				} else if stretches(c, align, false) && finite(cw) && !e.wrap {
 					it.cross = c.clampW(cw-it.marginCr, cw)
+				} else if widthFollows(c, cw, ch, align, e.wrap) {
+					it.cross = c.clampW(it.main*c.aspect, cw)
 				} else {
 					it.cross = fitWidth(c, cw-it.marginCr, cw)
 				}
@@ -1132,6 +1164,22 @@ func crossOf(c *node, cw float32, align Align, wrap bool) float32 {
 		return c.clampW(cw-c.marginX(), cw)
 	}
 	return fitWidth(c, cw-c.marginX(), cw)
+}
+
+// widthFollows reports whether the width of a column child follows from its Height, by its AspectRatio: it has no Width, and does not
+// stretch to the column (crossOf).
+func widthFollows(c *node, cw, ch float32, align Align, wrap bool) bool {
+	_, wide := c.width.resolve(base(cw))
+	_, high := c.height.resolve(base(ch))
+	return c.aspect > 0 && high && !wide && !(stretches(c, align, false) && finite(cw) && !wrap)
+}
+
+// setHeight returns the height the element's Height gives it against a containing block cbH high, -1 without one.
+func setHeight(c *node, cbH float32) float32 {
+	if v, ok := c.height.resolve(base(cbH)); ok {
+		return c.clampH(v, cbH)
+	}
+	return -1
 }
 
 // stretches reports whether c stretches across the line of a row (or a

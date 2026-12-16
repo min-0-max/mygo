@@ -90,7 +90,7 @@ panel := sel.Popup(func(panel ui.Element) {
 	panel.AttachTo(sel.Trigger, ui.AnchorTopStart, ui.AnchorTopStart).Height(32 + grow*(full-32)).ClipY().
 		IgnoreInput(app.closing).Radius(8).Background(t.Background).Border(1, t.Border)
 	for _, size := range sizes {
-		sel.Item(size).Height(32).Padding(0, 10).Children(func() { ui.Text(c, size) })
+		sel.Item(size).Height(32).Shrink(0).Padding(0, 10).Children(func() { ui.Text(c, size) })
 	}
 })
 app.listShown = panel.Valid()

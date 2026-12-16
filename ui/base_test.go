@@ -690,7 +690,7 @@ func TestLinkTakesEnterAlone(t *testing.T) {
 			if coreButton(c, "Save").Clicked() {
 				buttons++
 			}
-			coreBox(c).Size(300, 1000)
+			coreBox(c).Size(300, 1000).Shrink(0)
 		})
 	}, 300, 100)
 	tt.Frame()

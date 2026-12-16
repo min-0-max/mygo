@@ -112,7 +112,7 @@ func (a *app) view(c *ui.Context) {
 func (a *app) welcome(c *ui.Context) {
 	t := c.Theme()
 	ui.Column(c).Grow(1).AlignItems(ui.Center).Justify(ui.Center).Gap(10).Padding(40, 24, 0, 24).Children(func() {
-		ui.Box(c).Size(150, 150).Draw(a.drawOrb).Label("Assistant")
+		ui.Box(c).Size(150, 150).Shrink(0).Draw(a.drawOrb).Label("Assistant")
 		ui.Text(c, "How can I help?").FontSize(28).FontWeight(600).TextColor(t.Text).Margin(4, 0, 0, 0)
 		ui.Text(c, "Ask anything, or start with one of these.").FontSize(14).TextColor(t.TextMuted)
 		ui.Row(c).Gap(8).Wrap().Justify(ui.Center).Margin(18, 0, 0, 0).Children(func() {

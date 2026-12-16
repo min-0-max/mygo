@@ -718,7 +718,7 @@ func TestPopoverScrollsWithItsAnchor(t *testing.T) {
 	open := true
 	tt := coreNewTester(func(c *context) {
 		coreScroll(c).Fill().Children(func() {
-			coreColumn(c).Height(1000).AlignItems(Start).Children(func() {
+			coreColumn(c).Height(1000).Shrink(0).AlignItems(Start).Children(func() {
 				coreBox(c).Height(100)
 				b := coreButtonBase(c).Size(60, 20).Label("anchor")
 				corePopoverBase(c, b, &open, func(panel *node) { coreBox(c).Size(40, 20).Label("panel") })

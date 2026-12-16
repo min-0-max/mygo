@@ -425,7 +425,10 @@ func TestSelectBaseScrollsToHighlight(t *testing.T) {
 		t.Fatalf("a click shows %q", tt.Texts())
 	}
 	tt.Key(0, KeyEnd)
-	if r, _ := tt.Find("Size 39"); r.Y < top.Y-20 || r.Y+r.H > top.Y-20+120 {
+	// The list shows 120 from its first item, which is as high as its text: the items shrink from their Height to that, as in Chrome, and
+	// the list scrolls over them still.
+	list := top.Y - top.H
+	if r, _ := tt.Find("Size 39"); r.Y < list || r.Y+r.H > list+120 {
 		t.Errorf("End highlights Size 39 out of view, at %v; Size 01 showed at %v", r, top)
 	}
 }

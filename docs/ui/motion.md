@@ -450,7 +450,7 @@ view. A `ScrollState` (see [Scrolling](scroll.md)) gives how far its
 container scrolled, for effects that follow the scrolling:
 
 ```go
-card := ui.Box(c).Key(it.ID).Height(120)
+card := ui.Box(c).Key(it.ID).Height(120).Shrink(0)
 shown := float32(0)
 if card.InView() {
 	shown = 1

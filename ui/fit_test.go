@@ -125,7 +125,7 @@ func TestFitContentScrollsBeyondTheMost(t *testing.T) {
 			Text(c, "Nodes")
 			Scroll(c).Grow(1).Children(func() {
 				for i := 0; i < 40; i++ {
-					Box(c).Size(100, 20)
+					Box(c).Size(100, 20).Shrink(0)
 				}
 			})
 			Text(c, "an error")

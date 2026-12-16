@@ -157,7 +157,7 @@ func TestSelectBaseOpenShrinks(t *testing.T) {
 		panel := sel.Popup(func(panel *node) {
 			panel.IgnoreInput(closing).ClipY().Height(24 + grow*(4*24-24))
 			for _, s := range sizes {
-				sel.Item(s).Height(24).Label("item " + s).Children(func() { coreText(c, s) })
+				sel.Item(s).Height(24).Shrink(0).Label("item " + s).Children(func() { coreText(c, s) })
 			}
 		})
 		if panel != nil {

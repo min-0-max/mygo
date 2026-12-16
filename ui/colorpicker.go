@@ -120,7 +120,7 @@ func coreColorPicker(c *context, color *Color) *node {
 	x := st.hsv
 	panel.Children(func() {
 		// The square of saturation and brightness.
-		sq := coreBox(c).Height(t.Space(40)).Radius(t.Radius).Focusable().FocusRing(false).Role(RoleSlider).Label(c.texts().Saturation())
+		sq := coreBox(c).Height(t.Space(40)).Shrink(0).Radius(t.Radius).Focusable().FocusRing(false).Role(RoleSlider).Label(c.texts().Saturation())
 		sq.flags |= flagDraggable | flagHover | flagOwnRing
 		sq.Cursor(CursorCrosshair)
 		sq.afterInput(func() {
@@ -230,7 +230,7 @@ func coreColorPicker(c *context, color *Color) *node {
 func channelSlider(c *context, v *float64, max float64, name string, track func(p *Painter, r Rect)) *node {
 	t := c.theme
 	kw := t.Space(3)
-	s := sliderBase(c, v, 0, max, 0).Height(t.Space(4)).PaddingX(kw / 2).FocusRing(false).Label(name)
+	s := sliderBase(c, v, 0, max, 0).Height(t.Space(4)).Shrink(0).PaddingX(kw / 2).FocusRing(false).Label(name)
 	frac := fraction(*v, 0, max)
 	held := s.Animate("held", b2f(s.st.pressedPrimary()), 150*time.Millisecond)
 	s.Draw(func(p *Painter, r Rect) {

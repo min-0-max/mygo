@@ -151,7 +151,7 @@ func TestScrollbarPressStartsOver(t *testing.T) {
 	doubles := 0
 	tt := coreNewTester(func(c *context) {
 		coreScroll(c).Size(300, 200).Children(func() {
-			row := coreBox(c).Key("row").Size(300, 2000)
+			row := coreBox(c).Key("row").Size(300, 2000).Shrink(0)
 			row.flags |= flagClickable
 			if row.DoubleClicked() {
 				doubles++
@@ -189,7 +189,7 @@ func TestHiddenScrollbarPassesPress(t *testing.T) {
 	clicks := 0
 	tt := coreNewTester(func(c *context) {
 		sc = coreScroll(c).Size(100, 200).Children(func() {
-			row := coreBox(c).Key("row").Size(100, 800)
+			row := coreBox(c).Key("row").Size(100, 800).Shrink(0)
 			row.flags |= flagClickable
 			if row.Clicked() {
 				clicks++

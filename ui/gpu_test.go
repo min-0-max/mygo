@@ -666,7 +666,7 @@ func TestClosedWindowKeepsNoFrame(t *testing.T) {
 func bitmapView(bm *Bitmap) func(c *context) {
 	return func(c *context) {
 		coreImage(c, bm).Size(100, 100)
-		coreBox(c).Size(100, 100).Draw(func(p *Painter, r Rect) {
+		coreBox(c).Size(100, 100).Shrink(0).Draw(func(p *Painter, r Rect) {
 			p.ImageRegion(bm, Rect{}, r, ImageOptions{})
 		})
 	}

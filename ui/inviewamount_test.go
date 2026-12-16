@@ -10,13 +10,13 @@ func TestInViewAmount(t *testing.T) {
 	var allocs float64
 	tt := coreNewTester(func(c *context) {
 		coreScroll(c).Height(200).Children(func() {
-			coreBox(c).Height(195)
-			card := coreBox(c).Key("card").Height(100)
-			coreBox(c).Height(400)
+			coreBox(c).Height(195).Shrink(0)
+			card := coreBox(c).Key("card").Height(100).Shrink(0)
+			coreBox(c).Height(400).Shrink(0)
 			some, fifth, half, all = card.InViewAmount(0), card.InViewAmount(0.2), card.InViewAmount(0.5), card.InViewAmount(1)
 			over = card.InViewAmount(2)
 			grown = card.InViewAmount(0.5, 0, 0, 50, 0)
-			invisible = coreBox(c).Key("hidden").Height(10).Invisible().InViewAmount(0.1)
+			invisible = coreBox(c).Key("hidden").Height(10).Shrink(0).Invisible().InViewAmount(0.1)
 			allocs = testing.AllocsPerRun(10, func() { card.InViewAmount(0.5, 20) })
 		})
 		// A box scaled twice as large around its center, at the window's

@@ -383,7 +383,7 @@ func (st *viewState) defaultBlock(c *ui.Context, i int, tight bool, base spanSty
 		}
 		return el
 	case parser.ThematicBreak:
-		return ui.Box(c).Height(1).Background(th.Rule).AlignSelf(ui.Stretch).Margin(th.em(0.25), 0)
+		return ui.Box(c).Height(1).Shrink(0).Background(th.Rule).AlignSelf(ui.Stretch).Margin(th.em(0.25), 0)
 	case parser.CodeBlock:
 		return st.codeBlock(c, i)
 	case parser.HTMLBlock:
@@ -702,7 +702,7 @@ func (st *viewState) footnotes(c *ui.Context) {
 	}
 	d := st.doc
 	th := &st.th
-	ui.Box(c).Height(1).Background(th.Rule).AlignSelf(ui.Stretch).Margin(th.em(1.2), 0, th.em(0.6), 0)
+	ui.Box(c).Height(1).Shrink(0).Background(th.Rule).AlignSelf(ui.Stretch).Margin(th.em(1.2), 0, th.em(0.6), 0)
 	base := spanStyle{color: th.Muted, size: th.em(0.875)}
 	for i := 1; i < d.Len(); i++ {
 		b := d.Block(i)

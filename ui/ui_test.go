@@ -421,7 +421,7 @@ func TestRecycledStateIsFresh(t *testing.T) {
 		if key == "" {
 			return
 		}
-		e := coreScroll(c).Key(key).Size(100, 50).Children(func() { coreBox(c).Height(200) })
+		e := coreScroll(c).Key(key).Size(100, 50).Children(func() { coreBox(c).Height(200).Shrink(0) })
 		n := coreLocal(e, "n", func() int { inits++; return 1 })
 		*n *= 2
 		e.Clicked()

@@ -161,7 +161,7 @@ func TestNativeDragEdgeScroll(t *testing.T) {
 			tt := coreNewTester(func(c *context) {
 				coreScroll(c).Fill().TrackScroll(&scroll).Children(func() {
 					for i := range rows {
-						row := coreBox(c).Size(200, 40)
+						row := coreBox(c).Size(200, 40).Shrink(0)
 						rows[i] = row.id
 						if local {
 							row.Drag("payload").DragData(data)
@@ -225,8 +225,8 @@ func TestNativeDragEdgeScrollStops(t *testing.T) {
 	var scroll ScrollState
 	tt := coreNewTester(func(c *context) {
 		coreScroll(c).Fill().TrackScroll(&scroll).Children(func() {
-			coreBox(c).Size(200, 40).Drag("payload").DragData(transfer.TextData("payload"))
-			coreBox(c).Size(200, 1000)
+			coreBox(c).Size(200, 40).Shrink(0).Drag("payload").DragData(transfer.TextData("payload"))
+			coreBox(c).Size(200, 1000).Shrink(0)
 		})
 	}, 200, 200)
 	beginNativeDrag(tt)
