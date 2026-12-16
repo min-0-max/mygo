@@ -818,12 +818,7 @@ func gridLayout(e *node, cw, ch float32, commit bool) (usedW, usedH float32) {
 			ah += rows[k]
 		}
 		w := widths[i]
-		h, offY := gridPlaceIn(c, ah, c.height, c.marginY(), 0, 2, selfAlign(c, align), func(float32) float32 {
-			if c.aspect > 0 {
-				return c.clampH(w/c.aspect, ah)
-			}
-			return heightAt(c, w, ah)
-		}, c.clampH)
+		h, offY := gridPlaceIn(c, ah, c.height, c.marginY(), 0, 2, selfAlign(c, align), func(float32) float32 { return heightAt(c, w, ah) }, c.clampH)
 		if it.laidOut {
 			offY = rowBase[it.row] - it.baseline + c.m(0)
 		}

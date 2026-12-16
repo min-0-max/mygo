@@ -47,7 +47,10 @@ ui.Row(c).Gap(8).Padding(12).Children(func() {
 - `AspectRatio` keeps an element's proportions, as an image keeps its
   picture's: with a `Width` alone the height follows, with a `Height` alone
   the width does. Stretched across a row or a column of known size, the other
-  side follows from that one.
+  side follows from that one. A box is no smaller than its content, though,
+  unless it clips or has a `MinWidth` or `MinHeight`, and an image without a
+  size keeps its picture's where room is short, unless it has a
+  `MaxWidthPercent(100)`.
 
 ## Spacing
 

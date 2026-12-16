@@ -341,11 +341,8 @@ func (e *node) leafWidths() (maxW, minW float32) {
 			e.leaf, e.leafOK = e.textWidths(), true
 		}
 		return e.leaf[0], e.leaf[1]
-	case kindImage:
-		w, _ := e.intrinsicSize()
-		return w, 0
-	case kindIcon:
-		// Icons keep their size where room is short, as text does.
+	case kindImage, kindIcon:
+		// They keep their size where room is short, as text does.
 		w, _ := e.intrinsicSize()
 		return w, w
 	case kindInput:
@@ -366,19 +363,51 @@ func intrinsic(e *node, maxContent bool) float32 {
 	if v, ok := e.width.resolve(-1); ok {
 		return e.clampW(v, inf)
 	}
-	return e.clampW(ratioWidth(e, -1, setHeight(e, -1), maxContent), inf)
+	return intrinsicAt(e, -1, setHeight(e, -1), maxContent)
+}
+
+// intrinsicAt returns the max-content or min-content width, its border box, of an element without a Width that is high high, -1 when
+// unknown, in a containing block cbH high.
+func intrinsicAt(e *node, cbH, high float32, maxContent bool) float32 {
+	if !maxContent && compressible(e) {
+		return e.clampW(0, inf)
+	}
+	if e.aspect <= 0 || high < 0 {
+		return e.clampW(ratioWidth(e, cbH, high, maxContent), inf)
+	}
+	w := ratioWidth(e, cbH, high, true)
+	if autoMin(e, true) {
+		w = max(w, ratioWidth(e, cbH, high, false))
+	}
+	return e.clampW(w, inf)
+}
+
+// compressible reports whether e is an image whose width is, at most, a percentage of what is around it, which its picture does not keep
+// from getting narrower (CSS sizing §5.2.2).
+func compressible(e *node) bool {
+	return e.kind == kindImage && (e.width.u == unitPercent || e.maxW.set&boundPct != 0)
+}
+
+// autoMin reports whether the least width of e, or height, is the automatic one, that of its content: it has no minimum of its own, and
+// does not scroll or clip that way.
+func autoMin(e *node, width bool) bool {
+	least, clip := e.minH, uint32(flagClipY)
+	if width {
+		least, clip = e.minW, flagClipX
+	}
+	return least.set == 0 && !e.scrolls() && e.flags&clip == 0
 }
 
 // ratioWidth returns the width of an element without a Width, before its minimum and maximum widths: its flex base size in a row. It is that
 // of its content, except that an AspectRatio, as an image has, makes it from the height (CSS flexbox §9.2 and sizing §5.1): from high, the
 // height it is known to have, or else from the one its content has by the ratio, where its limits, against a containing block cbH high,
-// change that. A box is no narrower than its content. high is -1 when unknown.
+// change that. high is -1 when unknown. The least of them, not maxContent, is for a box no less than that of its content (flexbox §4.5).
 func ratioWidth(c *node, cbH, high float32, maxContent bool) float32 {
 	known := c.aspect > 0 && high >= 0
-	if known && c.kind != kindBox {
+	if known && (maxContent || c.kind != kindBox) {
 		return high * c.aspect
 	}
-	w := contentWidth(c, maxContent && !known)
+	w := contentWidth(c, maxContent)
 	if c.aspect > 0 {
 		if h := w / c.aspect; c.clampH(h, cbH) != h {
 			w = c.clampH(h, cbH) * c.aspect
@@ -467,7 +496,7 @@ func measureIntrinsic(e *node, maxContent bool) float32 {
 			if e.row {
 				across := knownHeight(e, ch, rowH, align)
 				if _, ok := ch.width.resolve(-1); !ok && ch.aspect > 0 && across >= 0 {
-					cw = ch.clampW(ratioWidth(ch, rowH, across, maxContent), inf)
+					cw = intrinsicAt(ch, rowH, across, maxContent)
 				}
 				// An item that cannot grow takes no more than its flex
 				// base size, and one that cannot shrink no less (CSS
@@ -509,7 +538,7 @@ func autoMinWidth(c *node, across float32) float32 {
 	if v, ok := c.minW.lower(-1); ok {
 		return max(v, c.padX())
 	}
-	if c.scrolls() || c.flags&flagClipX != 0 {
+	if c.scrolls() || c.flags&flagClipX != 0 || compressible(c) {
 		return c.padX()
 	}
 	return max(c.clampW(leastMain(c, true, -1, -1, across), inf), c.padX())
@@ -518,8 +547,8 @@ func autoMinWidth(c *node, across float32) float32 {
 // leastMain returns the content-based minimum size of an item along a row or a column, which has no minimum of its own and does not clip
 // that way, as CSS has it (flexbox §4.5): the least size of its content, or its Width or Height where that is less. The container is main
 // long and cross wide or high the other way, -1 or inf when unknown. The item is across wide or high that other way, -1 where that follows
-// from its size along the container: an AspectRatio, as an image has, makes the least size of its content from it. What an input or an
-// image shows is as wide as it is without a Width.
+// from its size along the container: an AspectRatio, as an image has, makes the least size of its content from it, no less for a box than
+// what is in it takes. What an input shows is as wide as it is without a Width.
 func leastMain(c *node, row bool, main, cross, across float32) float32 {
 	size := c.height
 	if row {
@@ -529,11 +558,14 @@ func leastMain(c *node, row bool, main, cross, across float32) float32 {
 	var least float32
 	switch {
 	case row:
-		least = ratioWidth(c, cross, across, ok && (c.kind == kindInput || c.kind == kindImage))
+		least = ratioWidth(c, cross, across, ok && c.kind == kindInput)
 	case across < 0:
 		least = measuredHeight(c, c.clampW(contentWidth(c, true), cross))
 	case c.aspect > 0:
 		least = across / c.aspect
+		if c.kind == kindBox {
+			least = max(least, measuredHeight(c, across))
+		}
 	default:
 		least = measuredHeight(c, across)
 	}
@@ -558,9 +590,14 @@ func fitWidth(e *node, avail, cbW float32) float32 {
 }
 
 // heightAt returns the height of the element when it is w wide, against
-// a containing block cbH high.
+// a containing block cbH high. A box whose AspectRatio gives it is no less
+// high than its content (CSS sizing 4 §5.1.2).
 func heightAt(e *node, w, cbH float32) float32 {
-	return e.clampH(naturalHeight(e, w, cbH), cbH)
+	h := naturalHeight(e, w, cbH)
+	if e.aspect > 0 && e.kind == kindBox && setHeight(e, cbH) < 0 && autoMin(e, false) {
+		h = max(h, measuredHeight(e, w))
+	}
+	return e.clampH(h, cbH)
 }
 
 // naturalHeight returns the height of the element when it is w wide,
@@ -694,11 +731,10 @@ func computeBox(e *node, w, h float32) {
 	laidW, laidH := float32(-1), float32(-1)
 	for {
 		lw, lh := max(cw-e.gutter.v, 0), max(ch-e.gutter.h, 0)
-		main := e.scrollsMain()
-		if e.flags&flagScrollX != 0 && !(main && e.row) {
+		if e.flags&flagScrollX != 0 && !(e.row && e.scrollsMain()) {
 			lw = inf
 		}
-		if e.flags&flagScrollY != 0 && !(main && !e.row) {
+		if e.flags&flagScrollY != 0 && e.grid {
 			lh = inf
 		}
 		if lw != laidW || lh != laidH {
@@ -875,10 +911,10 @@ func flexLayout(e *node, cw, ch float32, commit bool) (usedW, usedH float32) {
 			}
 			if v, ok := c.minH.lower(base(ch)); ok {
 				it.minMain = v
-			} else if !c.scrolls() && c.flags&flagClipY == 0 && (c.grow == 0 || e.scrollsMain()) {
+			} else if !c.scrolls() && c.flags&flagClipY == 0 && (c.grow == 0 || e.scrollsMain() || c.aspect > 0 && (e.autoH || !finite(ch))) {
 				// Measured only where it counts: for an item as high as its
-				// basis says, or asked to shrink.
-				if c.basis.u != unitAuto || finite(ch) && c.shrink > 0 {
+				// basis or its AspectRatio says, or asked to shrink.
+				if c.basis.u != unitAuto || finite(ch) && c.shrink > 0 || c.aspect > 0 && c.kind == kindBox {
 					across := float32(-1)
 					if setHeight(c, ch) < 0 || !widthFollows(c, cw, align, e.wrap) {
 						across = crossOf(c, cw, align, e.wrap)
@@ -954,7 +990,7 @@ func flexLayout(e *node, cw, ch float32, commit bool) (usedW, usedH float32) {
 				} else if stretches(c, align, false) && finite(cw) && !e.wrap {
 					it.cross = c.clampW(cw-it.marginCr, cw)
 				} else if widthFollows(c, cw, align, e.wrap) {
-					it.cross = c.clampW(ratioWidth(c, ch, it.main, true), cw)
+					it.cross = c.clampW(intrinsicAt(c, ch, it.main, true), cw)
 				} else {
 					it.cross = fitWidth(c, cw-it.marginCr, cw)
 				}
@@ -1107,6 +1143,7 @@ func flexLayout(e *node, cw, ch float32, commit bool) (usedW, usedH float32) {
 		cs, ce = ce, cs
 	}
 	crossPos := crossStart
+	var down float32 // how far down the items of a row go
 	for _, ln := range lines {
 		its := items[ln.start:ln.end]
 		free := max(contentMain-ln.main, 0)
@@ -1160,6 +1197,7 @@ func flexLayout(e *node, cw, ch float32, commit bool) (usedW, usedH float32) {
 			}
 			c.autoH = takesHeight(e, c, ch, align)
 			if row {
+				down = max(down, crossOff+it.cross+c.m(2))
 				c.x = e.contentX() + mainOff
 				c.y = e.contentY() + crossOff
 				if !it.laidOut {
@@ -1176,6 +1214,10 @@ func flexLayout(e *node, cw, ch float32, commit bool) (usedW, usedH float32) {
 			pos += startM + it.main + endM + gap + between
 		}
 		crossPos += ln.cross + crossGap + crossBetween
+	}
+	if row && e.flags&flagScrollY != 0 {
+		// Laid in its view, it scrolls as far as they go past it.
+		usedH = max(usedH, down)
 	}
 	return usedW, usedH
 }

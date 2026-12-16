@@ -29,7 +29,8 @@ collection, use a [list](list.md), which builds only those in view.
 The children are laid out in the size of the container, as the items of a
 CSS flex container that scrolls: they grow into the room they leave, and
 shrink to their minimum sizes before the container scrolls past what is
-left over. `Width` and `Height` are no minimum: a child with one shrinks to
+left over. A `Row` that scrolls down stretches and aligns them in its
+height the same way. `Width` and `Height` are no minimum: a child with one shrinks to
 its content, and one that clips or scrolls itself, as a list, to nothing.
 `Shrink(0)` keeps the size of such a child, and `MinWidth` and `MinHeight`
 say how far one shrinks, as a tab whose title is cut short:

@@ -475,6 +475,8 @@ func TestFlexRatioBase(t *testing.T) {
 		{name: "wrapping column, width 40", box: func(c *context) *node { return column(c).Wrap() }, item: func(e *node) { e.Width(40) }, image: [2]float32{40, 40}, div: [2]float32{40, 40}},
 
 		{name: "row, at most 30 high, at the start", box: row, item: func(e *node) { e.MaxHeight(30).AlignSelf(Start) }, image: [2]float32{30, 30}, div: [2]float32{0, 0}},
+		{name: "row, at the start", box: row, item: start, image: [2]float32{70, 70}, div: [2]float32{0, 0}},
+		{name: "row, basis 30, at the start", box: row, item: func(e *node) { e.Basis(30).AlignSelf(Start) }, image: [2]float32{70, 70}, div: [2]float32{30, 30}},
 		{name: "column, at the start", box: column, item: start, image: [2]float32{70, 70}, div: [2]float32{0, 0}},
 	} {
 		for _, kind := range []string{"image", "box"} {
@@ -610,6 +612,247 @@ func TestFlexRatioNested(t *testing.T) {
 		}
 		if tc.box[0] > 0 && (!nearChrome(box.w, tc.box[0]) || !nearChrome(box.h, tc.box[1])) {
 			t.Errorf("%s: the container is %v×%v, want %v×%v", tc.name, box.w, box.h, tc.box[0], tc.box[1])
+		}
+	}
+}
+
+// The least sizes Chrome 159 gives images, which are those of their pictures, and boxes with an AspectRatio, which are those of their
+// content, and the sizes it gives images across a row that scrolls down. The pictures are 70×70 and the ratios 1.
+func TestFlexRatioAutoMinimum(t *testing.T) {
+	square := NewBitmap(image.NewRGBA(image.Rect(0, 0, 70, 70)))
+	var items []*node
+	add := func(e *node) *node { items = append(items, e); return e }
+	picture := func(c *context) *node { return add(coreImage(c, square)) }
+	start := func(c *context) *node { return picture(c).AlignSelf(Start) }
+	content := func(c *context, w, h float32) *node {
+		return add(coreBox(c).AspectRatio(1).Children(func() { coreBox(c).Size(w, h).Shrink(0) }))
+	}
+	plain := func(c *context) *node { return add(coreBox(c)) }
+	row := func(c *context) *node { return coreRow(c).Size(100, 100).AlignItems(Stretch) }
+	column := func(c *context) *node { return coreColumn(c).Size(100, 100) }
+	down := func(c *context) *node {
+		return coreScroll(c).Row().Size(100, 100).AlignItems(Stretch).Scrollbars(false)
+	}
+	for _, tc := range []struct {
+		name  string
+		build func(c *context)
+		want  [][2]float32
+	}{
+		{"images in a row, 80 wide", func(c *context) {
+			row(c).Children(func() { start(c).Width(80); start(c).Width(80) })
+		}, [][2]float32{{70, 70}, {70, 70}}},
+		{"images in a row, at most as wide", func(c *context) {
+			row(c).Children(func() { start(c).MaxWidthPercent(100); start(c).MaxWidthPercent(100) })
+		}, [][2]float32{{70, 70}, {70, 70}}},
+		{"images in a row, at most half as wide", func(c *context) {
+			row(c).Children(func() { start(c).MaxWidthPercent(50); start(c).MaxWidthPercent(50) })
+		}, [][2]float32{{50, 50}, {50, 50}}},
+		{"images in a row, clipped", func(c *context) {
+			row(c).Children(func() { start(c).Clip(); start(c).Clip() })
+		}, [][2]float32{{50, 50}, {50, 50}}},
+		{"images in a row, no least width", func(c *context) {
+			row(c).Children(func() { start(c).MinWidth(0); start(c).MinWidth(0) })
+		}, [][2]float32{{50, 50}, {50, 50}}},
+		{"an image in a row, growing", func(c *context) {
+			row(c).Children(func() { start(c).Grow(1) })
+		}, [][2]float32{{100, 100}}},
+		{"images in rows of a row", func(c *context) {
+			row(c).Children(func() {
+				coreRow(c).Children(func() { start(c) })
+				coreRow(c).Children(func() { start(c) })
+			})
+		}, [][2]float32{{70, 70}, {70, 70}}},
+		{"images in rows of a row, at most as wide", func(c *context) {
+			row(c).Children(func() {
+				coreRow(c).Children(func() { start(c).MaxWidthPercent(100) })
+				coreRow(c).Children(func() { start(c).MaxWidthPercent(100) })
+			})
+		}, [][2]float32{{50, 50}, {50, 50}}},
+		{"images in columns of a row, at most as wide", func(c *context) {
+			row(c).Children(func() {
+				coreColumn(c).Children(func() { start(c).MaxWidthPercent(100) })
+				coreColumn(c).Children(func() { start(c).MaxWidthPercent(100) })
+			})
+		}, [][2]float32{{50, 50}, {50, 50}}},
+		{"images in rows of a row, half as wide", func(c *context) {
+			row(c).Children(func() {
+				coreRow(c).Children(func() { start(c).WidthPercent(50) })
+				coreRow(c).Children(func() { start(c).WidthPercent(50) })
+			})
+		}, [][2]float32{{25, 25}, {25, 25}}},
+		{"an image in a column 50 wide", func(c *context) {
+			column(c).Width(50).Children(func() { start(c) })
+		}, [][2]float32{{70, 70}}},
+		{"an image in a column 50 wide, at most as wide", func(c *context) {
+			column(c).Width(50).Children(func() { start(c).MaxWidthPercent(100) })
+		}, [][2]float32{{50, 50}}},
+		{"an image stretched to a column 50 wide", func(c *context) {
+			column(c).Width(50).Children(func() { picture(c) })
+		}, [][2]float32{{50, 50}}},
+		{"an image in a column 50 high", func(c *context) {
+			column(c).Height(50).Children(func() { start(c) })
+		}, [][2]float32{{70, 70}}},
+
+		{"boxes 40 wide in a column, content 90 high", func(c *context) {
+			column(c).Children(func() { content(c, 10, 90).Width(40); content(c, 10, 90).Width(40) })
+		}, [][2]float32{{40, 90}, {40, 90}}},
+		{"a box stretched to a column, content 120 high", func(c *context) {
+			column(c).Children(func() { content(c, 10, 120) })
+		}, [][2]float32{{100, 120}}},
+		{"a box 40 wide in a column, no least height", func(c *context) {
+			column(c).Children(func() { content(c, 10, 90).Width(40).MinHeight(0) })
+		}, [][2]float32{{40, 40}}},
+		{"a box 40 wide in a column, at most 60 high", func(c *context) {
+			column(c).Children(func() { content(c, 10, 90).Width(40).MaxHeight(60) })
+		}, [][2]float32{{40, 60}}},
+		{"a box 40 wide in a column, clipped", func(c *context) {
+			column(c).Children(func() { content(c, 10, 90).Width(40).Clip() })
+		}, [][2]float32{{40, 40}}},
+		{"a box 40 wide in a column, not shrinking", func(c *context) {
+			column(c).Children(func() { content(c, 10, 90).Width(40).Shrink(0) })
+		}, [][2]float32{{40, 90}}},
+		{"a box 40×60 in a column", func(c *context) {
+			column(c).Children(func() { content(c, 10, 90).Size(40, 60) })
+		}, [][2]float32{{40, 60}}},
+		{"boxes 40×120 in a column", func(c *context) {
+			column(c).Children(func() { content(c, 10, 90).Size(40, 120); content(c, 10, 90).Size(40, 120) })
+		}, [][2]float32{{40, 90}, {40, 90}}},
+		{"a box at the start of a column", func(c *context) {
+			column(c).Children(func() { content(c, 30, 60).AlignSelf(Start) })
+		}, [][2]float32{{60, 60}}},
+		{"a box 40 wide in a column of automatic height", func(c *context) {
+			add(coreColumn(c).Width(100).Children(func() { content(c, 10, 90).Width(40) }))
+		}, [][2]float32{{40, 90}, {100, 90}}},
+		{"a box 40 wide in a column of automatic height, clipped", func(c *context) {
+			add(coreColumn(c).Width(100).Children(func() { content(c, 10, 90).Width(40).Clip() }))
+		}, [][2]float32{{40, 40}, {100, 40}}},
+
+		{"growing boxes 40 wide in a column of automatic height", func(c *context) {
+			coreColumn(c).Width(100).Children(func() { content(c, 10, 90).Width(40).Grow(1); content(c, 10, 20).Width(40).Grow(1) })
+		}, [][2]float32{{40, 90}, {40, 40}}},
+
+		{"a box 40 wide in a row", func(c *context) {
+			row(c).Children(func() { content(c, 10, 90).Width(40).AlignSelf(Start) })
+		}, [][2]float32{{40, 90}}},
+		{"a box 40 wide in a row, no least height", func(c *context) {
+			row(c).Children(func() { content(c, 10, 90).Width(40).AlignSelf(Start).MinHeight(0) })
+		}, [][2]float32{{40, 40}}},
+		{"a box 40 wide in a row, clipped", func(c *context) {
+			row(c).Children(func() { content(c, 10, 90).Width(40).AlignSelf(Start).Clip() })
+		}, [][2]float32{{40, 40}}},
+		{"a box 40 wide in a row, at most 60 high", func(c *context) {
+			row(c).Children(func() { content(c, 10, 90).Width(40).AlignSelf(Start).MaxHeight(60) })
+		}, [][2]float32{{40, 60}}},
+		{"a box at the start of a row", func(c *context) {
+			row(c).Children(func() { content(c, 30, 60).AlignSelf(Start) })
+		}, [][2]float32{{30, 60}}},
+		{"a box 40 wide in a row of automatic height", func(c *context) {
+			coreRow(c).Width(100).AlignItems(Stretch).Children(func() { content(c, 10, 90).Width(40); plain(c).Width(20) })
+		}, [][2]float32{{40, 90}, {20, 90}}},
+		{"boxes 40 high in a row 200 wide, growing", func(c *context) {
+			row(c).Width(200).Children(func() {
+				for _, e := range []*node{content(c, 90, 10), content(c, 0, 0)} {
+					e.Height(40).Grow(1).basis = length{} // flex-basis: auto
+				}
+			})
+		}, [][2]float32{{100, 40}, {100, 40}}},
+		{"a box 40 high in a row, clipped", func(c *context) {
+			row(c).Children(func() { content(c, 90, 10).Height(40).Clip() })
+		}, [][2]float32{{40, 40}}},
+		{"a box 40 high in a row, no least width", func(c *context) {
+			row(c).Children(func() { content(c, 90, 10).Height(40).MinWidth(0) })
+		}, [][2]float32{{40, 40}}},
+		{"a box 40 high in a row, at most 60 wide", func(c *context) {
+			row(c).Children(func() { content(c, 90, 10).Height(40).MaxWidth(60) })
+		}, [][2]float32{{60, 40}}},
+		{"a box 40 wide in a grid", func(c *context) {
+			coreGrid(c).Width(100).AlignItems(Start).Children(func() { content(c, 10, 90).Width(40) })
+		}, [][2]float32{{40, 90}}},
+		{"a box 40 wide, absolute", func(c *context) {
+			coreBox(c).Size(100, 100).Children(func() { content(c, 10, 90).Width(40).Absolute().Top(0).Left(0) })
+		}, [][2]float32{{40, 90}}},
+
+		{"an image in a row that scrolls down", func(c *context) {
+			down(c).Children(func() { picture(c) })
+		}, [][2]float32{{100, 100}}},
+		{"images in a row that scrolls down", func(c *context) {
+			down(c).Children(func() { picture(c); picture(c) })
+		}, [][2]float32{{100, 100}, {100, 100}}},
+		{"an image 80 wide in a row that scrolls down", func(c *context) {
+			down(c).Children(func() { picture(c).Width(80) })
+		}, [][2]float32{{80, 100}}},
+		{"an image at the start of a row that scrolls down", func(c *context) {
+			down(c).Children(func() { start(c) })
+		}, [][2]float32{{70, 70}}},
+		{"an image in a padded row that scrolls down", func(c *context) {
+			down(c).Padding(10).Children(func() { picture(c) })
+		}, [][2]float32{{80, 80}}},
+		{"a box in a row that scrolls down", func(c *context) {
+			down(c).Children(func() { plain(c).Width(20) })
+		}, [][2]float32{{20, 100}}},
+		{"an image beside a box 150 high in a row that scrolls down", func(c *context) {
+			down(c).Children(func() { picture(c); plain(c).Size(20, 150); plain(c).Width(20) })
+		}, [][2]float32{{100, 100}, {0, 150}, {0, 100}}},
+		{"an image in a row that scrolls down, as high as a box", func(c *context) {
+			coreScroll(c).Row().Width(100).AlignItems(Stretch).Scrollbars(false).Children(func() {
+				coreBox(c).Size(10, 100).Shrink(0)
+				picture(c)
+			})
+		}, [][2]float32{{70, 100}}},
+		{"images in a row that scrolls across", func(c *context) {
+			coreScrollHorizontal(c).Size(100, 100).AlignItems(Stretch).Scrollbars(false).Children(func() { picture(c); picture(c) })
+		}, [][2]float32{{100, 100}, {100, 100}}},
+		{"images in a row that scrolls both ways", func(c *context) {
+			coreScrollBoth(c).Row().Size(100, 100).AlignItems(Stretch).Scrollbars(false).Children(func() { picture(c); picture(c) })
+		}, [][2]float32{{100, 100}, {100, 100}}},
+		{"images in a column that scrolls down", func(c *context) {
+			coreScroll(c).Size(100, 100).Scrollbars(false).Children(func() { picture(c); picture(c) })
+		}, [][2]float32{{100, 100}, {100, 100}}},
+	} {
+		coreNewTester(func(c *context) {
+			items = items[:0]
+			coreRow(c).Size(300, 300).AlignItems(Start).Children(func() { tc.build(c) })
+		}, 400, 400)
+		if len(items) != len(tc.want) {
+			t.Fatalf("%s: %d items, want %d", tc.name, len(items), len(tc.want))
+		}
+		for i, e := range items {
+			if !nearChrome(e.w, tc.want[i][0]) || !nearChrome(e.h, tc.want[i][1]) {
+				t.Errorf("%s: item %d is %v×%v, want %v×%v", tc.name, i, e.w, e.h, tc.want[i][0], tc.want[i][1])
+			}
+		}
+	}
+}
+
+// A row that scrolls down is laid in its view, and scrolls by what its children are past it, as far as Chrome 159 does.
+func TestScrollRowReach(t *testing.T) {
+	children := func(c *context) {
+		coreBox(c).Size(20, 150).MarginY(5)
+		coreBox(c).Size(20, 30)
+	}
+	for _, tc := range []struct {
+		name     string
+		style    func(e *node)
+		children func(c *context)
+		want     float64
+	}{
+		{"at the start", func(e *node) { e.AlignItems(Start) }, children, 160},
+		{"stretched", func(e *node) { e.AlignItems(Stretch) }, children, 160},
+		{"centered", func(e *node) { e.AlignItems(Center) }, children, 130},
+		{"at the end", func(e *node) { e.AlignItems(End) }, children, 100},
+		{"padded", func(e *node) { e.AlignItems(Start).Padding(10) }, children, 180},
+		{"wrapped", func(e *node) { e.AlignItems(Start).Wrap() }, func(c *context) {
+			coreBox(c).Size(60, 70)
+			coreBox(c).Size(60, 70)
+		}, 140},
+	} {
+		var sc *node
+		coreNewTester(func(c *context) {
+			sc = coreScroll(c).Row().Size(100, 100).Children(func() { tc.children(c) })
+			tc.style(sc)
+		}, 200, 200)
+		if sc.contentH != tc.want {
+			t.Errorf("%s: it scrolls over %v, want %v", tc.name, sc.contentH, tc.want)
 		}
 	}
 }
