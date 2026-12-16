@@ -1621,6 +1621,7 @@ func (e *node) layoutRows(w, h float32) {
 		r := &f.rows[k]
 		link(r.e)
 		r.e.x, r.e.y = e.contentX(), float32(r.y)
+		r.e.autoH = setHeight(r.e, -1) < 0 && r.e.aspect == 0
 		layoutBox(r.e, cw, float32(ht(r.i)))
 	}
 	for _, ch := range extras {

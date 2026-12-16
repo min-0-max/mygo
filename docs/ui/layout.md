@@ -44,7 +44,10 @@ ui.Row(c).Gap(8).Padding(12).Children(func() {
   `BasisPercent` work as in CSS: where the children do not fit, each shrinks,
   also below its `Width` or `Height`, down to its content, unless
   `Shrink(0)` keeps its size.
-- `AspectRatio` keeps an element's proportions.
+- `AspectRatio` keeps an element's proportions, as an image keeps its
+  picture's: with a `Width` alone the height follows, with a `Height` alone
+  the width does. Stretched across a row or a column of known size, the other
+  side follows from that one.
 
 ## Spacing
 

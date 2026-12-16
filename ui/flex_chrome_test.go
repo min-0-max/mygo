@@ -414,3 +414,202 @@ func TestFlexRatioMinimum(t *testing.T) {
 		}
 	}
 }
+
+// Items whose AspectRatio sizes them from the side that is known, against the sizes Chrome 159 gives the same items: 70×70 images, empty
+// boxes of AspectRatio 1, and 80×40 images and boxes of AspectRatio 2 where wide. Each container is 100×100, unless it is auto, as high as
+// its tallest item, an empty box 100 high beside the one item.
+func TestFlexRatioBase(t *testing.T) {
+	square := NewBitmap(image.NewRGBA(image.Rect(0, 0, 70, 70)))
+	wide := NewBitmap(image.NewRGBA(image.Rect(0, 0, 80, 40)))
+	row := func(c *context) *node { return coreRow(c).Size(100, 100) }
+	column := func(c *context) *node { return coreColumn(c).Size(100, 100) }
+	auto := func(c *context) *node { return coreRow(c).Width(100) }
+	start := func(e *node) { e.AlignSelf(Start) }
+	none := func(e *node) {}
+	for _, tc := range []struct {
+		name       string
+		box        func(c *context) *node
+		item       func(e *node)
+		n          int
+		wide, auto bool
+		image, div [2]float32
+	}{
+		{name: "row, height 40", box: row, item: func(e *node) { e.Height(40) }, image: [2]float32{40, 40}, div: [2]float32{40, 40}},
+		{name: "row, height 80", box: row, item: func(e *node) { e.Height(80) }, image: [2]float32{80, 80}, div: [2]float32{80, 80}},
+		{name: "row, width 80", box: row, item: func(e *node) { e.Width(80) }, image: [2]float32{80, 100}, div: [2]float32{80, 100}},
+		{name: "row, no size", box: row, item: none, image: [2]float32{100, 100}, div: [2]float32{100, 100}},
+		{name: "row, height 40, at the start", box: row, item: func(e *node) { e.Height(40).AlignSelf(Start) }, image: [2]float32{40, 40}, div: [2]float32{40, 40}},
+		{name: "row, half as high", box: row, item: func(e *node) { e.HeightPercent(50) }, image: [2]float32{50, 50}, div: [2]float32{50, 50}},
+		{name: "row, wide, height 20", box: row, wide: true, item: func(e *node) { e.Height(20) }, image: [2]float32{40, 20}, div: [2]float32{40, 20}},
+		{name: "row, wide, no size", box: row, wide: true, item: none, image: [2]float32{200, 100}, div: [2]float32{200, 100}},
+		{name: "row, at most 30 high", box: row, item: func(e *node) { e.MaxHeight(30) }, image: [2]float32{30, 30}, div: [2]float32{30, 30}},
+		{name: "row, height 40, at least 60", box: row, item: func(e *node) { e.Height(40).MinHeight(60) }, image: [2]float32{60, 60}, div: [2]float32{60, 60}},
+		{name: "row, height 80, at most 30 wide", box: row, item: func(e *node) { e.Height(80).MaxWidth(30) }, image: [2]float32{30, 80}, div: [2]float32{30, 80}},
+		{name: "row, height 80, no least width", box: row, item: func(e *node) { e.Height(80).MinWidth(0) }, image: [2]float32{50, 80}, div: [2]float32{50, 80}},
+		{name: "row, no size, no least width", box: row, item: func(e *node) { e.MinWidth(0) }, image: [2]float32{50, 100}, div: [2]float32{50, 100}},
+		{name: "row, height 40, growing", box: row, item: func(e *node) { e.Height(40).Grow(1) }, image: [2]float32{50, 40}, div: [2]float32{50, 40}},
+		{name: "row, height 40, basis 10", box: row, item: func(e *node) { e.Height(40).Basis(10) }, image: [2]float32{40, 40}, div: [2]float32{40, 40}},
+		{name: "row, margins", box: row, item: func(e *node) { e.MarginY(10) }, image: [2]float32{80, 80}, div: [2]float32{80, 80}},
+		{name: "row, height 80, padding", box: row, item: func(e *node) { e.Height(80).Padding(10) }, image: [2]float32{80, 80}, div: [2]float32{80, 80}},
+		{name: "wrapping row, height 80", box: func(c *context) *node { return row(c).Wrap() }, item: func(e *node) { e.Height(80) }, image: [2]float32{80, 80}, div: [2]float32{80, 80}},
+		{name: "wrapping row, no size", box: func(c *context) *node { return row(c).Wrap() }, item: none, image: [2]float32{70, 70}, div: [2]float32{0, 0}},
+		{name: "padded row", box: func(c *context) *node { return row(c).Padding(10) }, n: 1, item: none, image: [2]float32{80, 80}, div: [2]float32{80, 80}},
+		{name: "row of automatic height", box: auto, auto: true, item: none, image: [2]float32{70, 100}, div: [2]float32{0, 100}},
+		{name: "row of automatic height, width 40", box: auto, auto: true, item: func(e *node) { e.Width(40) }, image: [2]float32{40, 100}, div: [2]float32{40, 100}},
+
+		{name: "column, width 40", box: column, item: func(e *node) { e.Width(40) }, image: [2]float32{40, 40}, div: [2]float32{40, 40}},
+		{name: "column, width 80", box: column, item: func(e *node) { e.Width(80) }, image: [2]float32{80, 80}, div: [2]float32{80, 80}},
+		{name: "column, height 80", box: column, item: func(e *node) { e.Height(80) }, image: [2]float32{100, 80}, div: [2]float32{100, 80}},
+		{name: "column, height 40", box: column, item: func(e *node) { e.Height(40) }, image: [2]float32{100, 40}, div: [2]float32{100, 40}},
+		{name: "column, no size", box: column, item: none, image: [2]float32{100, 100}, div: [2]float32{100, 100}},
+		{name: "column, height 40, at the start", box: column, item: func(e *node) { e.Height(40).AlignSelf(Start) }, image: [2]float32{40, 40}, div: [2]float32{40, 40}},
+		{name: "column, wide, width 40", box: column, wide: true, item: func(e *node) { e.Width(40) }, image: [2]float32{40, 20}, div: [2]float32{40, 20}},
+		{name: "column, wide, height 30, at the start", box: column, wide: true, item: func(e *node) { e.Height(30).AlignSelf(Start) }, image: [2]float32{60, 30}, div: [2]float32{60, 30}},
+		{name: "column, at most 30 wide", box: column, item: func(e *node) { e.MaxWidth(30) }, image: [2]float32{30, 30}, div: [2]float32{30, 30}},
+		{name: "column, height 80, at most 30 wide, at the start", box: column, item: func(e *node) { e.Height(80).MaxWidth(30).AlignSelf(Start) }, image: [2]float32{30, 50}, div: [2]float32{30, 50}},
+		{name: "column, width 40, growing", box: column, item: func(e *node) { e.Width(40).Grow(1) }, image: [2]float32{40, 50}, div: [2]float32{40, 50}},
+		{name: "column, growing, at the start", box: column, n: 1, item: func(e *node) { e.Grow(1).AlignSelf(Start) }, image: [2]float32{100, 100}, div: [2]float32{100, 100}},
+		{name: "column, at most 30 high, at the start", box: column, item: func(e *node) { e.MaxHeight(30).AlignSelf(Start) }, image: [2]float32{30, 30}, div: [2]float32{0, 0}},
+		{name: "column, at least 90 high, at the start", box: column, item: func(e *node) { e.MinHeight(90).AlignSelf(Start) }, image: [2]float32{90, 90}, div: [2]float32{90, 90}},
+		{name: "wrapping column, height 80", box: func(c *context) *node { return column(c).Wrap() }, item: func(e *node) { e.Height(80) }, image: [2]float32{80, 80}, div: [2]float32{80, 80}},
+		{name: "wrapping column, width 40", box: func(c *context) *node { return column(c).Wrap() }, item: func(e *node) { e.Width(40) }, image: [2]float32{40, 40}, div: [2]float32{40, 40}},
+
+		{name: "row, at most 30 high, at the start", box: row, item: func(e *node) { e.MaxHeight(30).AlignSelf(Start) }, image: [2]float32{30, 30}, div: [2]float32{0, 0}},
+		{name: "column, at the start", box: column, item: start, image: [2]float32{70, 70}, div: [2]float32{0, 0}},
+	} {
+		for _, kind := range []string{"image", "box"} {
+			n, want := tc.n, tc.image
+			if n == 0 {
+				n = 2
+			}
+			if tc.auto {
+				n = 1
+			}
+			if kind == "box" {
+				want = tc.div
+			}
+			var items []*node
+			coreNewTester(func(c *context) {
+				items = items[:0]
+				coreRow(c).Size(100, 100).AlignItems(Start).Children(func() {
+					tc.box(c).AlignItems(Stretch).Children(func() {
+						if tc.auto {
+							coreBox(c).Size(10, 100).Shrink(0)
+						}
+						for range n {
+							var e *node
+							switch {
+							case kind == "image" && tc.wide:
+								e = coreImage(c, wide)
+							case kind == "image":
+								e = coreImage(c, square)
+							case tc.wide:
+								e = coreBox(c).AspectRatio(2)
+							default:
+								e = coreBox(c).AspectRatio(1)
+							}
+							tc.item(e)
+							items = append(items, e)
+						}
+					})
+				})
+			}, 200, 200)
+			for i, e := range items {
+				if !nearChrome(e.w, want[0]) || !nearChrome(e.h, want[1]) {
+					t.Errorf("%s: %s %d is %v×%v, want %v×%v", tc.name, kind, i, e.w, e.h, want[0], want[1])
+				}
+			}
+		}
+	}
+}
+
+// The sizes Chrome 159 gives such items inside containers sized by their content, or whose height CSS takes as known, or not.
+func TestFlexRatioNested(t *testing.T) {
+	square := NewBitmap(image.NewRGBA(image.Rect(0, 0, 70, 70)))
+	var item, box *node
+	tall := func(c *context) { coreBox(c).Size(10, 100).Shrink(0) }
+	picture := func(c *context) *node { item = coreImage(c, square); return item }
+	content := func(c *context, w, h float32) *node {
+		item = coreBox(c).AspectRatio(1).Children(func() { coreBox(c).Size(w, h).Shrink(0) })
+		return item
+	}
+	for _, tc := range []struct {
+		name      string
+		build     func(c *context)
+		item, box [2]float32 // box is left out where 0
+	}{
+		{"a row as wide as its images, 40 high", func(c *context) {
+			box = coreRow(c).AlignItems(Stretch).Children(func() { picture(c).Height(40); picture(c).Height(40) })
+		}, [2]float32{40, 40}, [2]float32{80, 40}},
+		{"a row 40 high, as wide as its images", func(c *context) {
+			box = coreRow(c).Height(40).AlignItems(Stretch).Children(func() { picture(c); picture(c) })
+		}, [2]float32{40, 40}, [2]float32{80, 40}},
+		{"a padded row 60 high, as wide as its images", func(c *context) {
+			box = coreRow(c).Height(60).Padding(10).AlignItems(Stretch).Children(func() { picture(c); picture(c) })
+		}, [2]float32{40, 40}, [2]float32{100, 60}},
+		{"a row 40 high, its images at most 30", func(c *context) {
+			box = coreRow(c).Height(40).AlignItems(Stretch).Children(func() { picture(c).MaxHeight(30); picture(c).MaxHeight(30) })
+		}, [2]float32{30, 30}, [2]float32{60, 40}},
+		{"a row as wide as its images, at least 60 high", func(c *context) {
+			box = coreRow(c).AlignItems(Stretch).Children(func() { picture(c).Height(40).MinHeight(60); picture(c).Height(40).MinHeight(60) })
+		}, [2]float32{60, 60}, [2]float32{120, 60}},
+		{"a column as wide as its images, 40 high", func(c *context) {
+			box = coreColumn(c).Children(func() { picture(c).Height(40); picture(c).Height(40) })
+		}, [2]float32{40, 40}, [2]float32{40, 80}},
+		{"a column as wide as its images, at most 30 high", func(c *context) {
+			box = coreColumn(c).Children(func() { picture(c).MaxHeight(30); picture(c).MaxHeight(30) })
+		}, [2]float32{30, 30}, [2]float32{30, 60}},
+
+		{"a row stretched to a row", func(c *context) {
+			coreRow(c).Height(100).AlignItems(Stretch).Children(func() {
+				coreRow(c).Width(100).AlignItems(Stretch).Children(func() { tall(c); picture(c) })
+			})
+		}, [2]float32{100, 100}, [2]float32{}},
+		{"a row of a column of known height", func(c *context) {
+			coreColumn(c).Size(100, 200).Children(func() {
+				coreRow(c).Width(100).Shrink(0).AlignItems(Stretch).Children(func() { tall(c); picture(c) })
+			})
+		}, [2]float32{100, 100}, [2]float32{}},
+		{"a row of a column of automatic height", func(c *context) {
+			coreColumn(c).Width(100).Children(func() {
+				coreRow(c).Width(100).AlignItems(Stretch).Children(func() { tall(c); picture(c) })
+			})
+		}, [2]float32{70, 100}, [2]float32{}},
+		{"a row stretched to a row of automatic height", func(c *context) {
+			coreColumn(c).Width(100).Children(func() {
+				coreRow(c).AlignItems(Stretch).Children(func() {
+					coreRow(c).Width(100).AlignItems(Stretch).Children(func() { tall(c); picture(c) })
+				})
+			})
+		}, [2]float32{100, 100}, [2]float32{}},
+		{"a row of a grid", func(c *context) {
+			coreGrid(c).Width(100).Children(func() {
+				coreRow(c).Width(100).AlignItems(Stretch).Children(func() { tall(c); picture(c) })
+			})
+		}, [2]float32{100, 100}, [2]float32{}},
+
+		{"a box 40 high with wider content, in a row", func(c *context) {
+			coreRow(c).Size(100, 100).AlignItems(Stretch).Children(func() { content(c, 90, 10).Height(40); content(c, 90, 10).Height(40) })
+		}, [2]float32{90, 40}, [2]float32{}},
+		{"a box 80×40 with wider content, in a row", func(c *context) {
+			coreRow(c).Size(100, 100).AlignItems(Stretch).Children(func() { content(c, 90, 10).Size(80, 40); content(c, 90, 10).Size(80, 40) })
+		}, [2]float32{80, 40}, [2]float32{}},
+		{"a box stretched to a row, with content", func(c *context) {
+			coreRow(c).Size(100, 100).AlignItems(Stretch).Children(func() { content(c, 30, 10); content(c, 30, 10) })
+		}, [2]float32{100, 100}, [2]float32{}},
+		{"a box 40 high with wider content, in a column", func(c *context) {
+			coreColumn(c).Size(100, 100).AlignItems(Start).Children(func() { content(c, 90, 10).Height(40); content(c, 90, 10).Height(40) })
+		}, [2]float32{90, 40}, [2]float32{}},
+	} {
+		coreNewTester(func(c *context) {
+			// Its child is as high as its content.
+			coreRow(c).Size(300, 300).AlignItems(Start).Children(func() { tc.build(c) })
+		}, 400, 400)
+		if !nearChrome(item.w, tc.item[0]) || !nearChrome(item.h, tc.item[1]) {
+			t.Errorf("%s: the item is %v×%v, want %v×%v", tc.name, item.w, item.h, tc.item[0], tc.item[1])
+		}
+		if tc.box[0] > 0 && (!nearChrome(box.w, tc.box[0]) || !nearChrome(box.h, tc.box[1])) {
+			t.Errorf("%s: the container is %v×%v, want %v×%v", tc.name, box.w, box.h, tc.box[0], tc.box[1])
+		}
+	}
+}

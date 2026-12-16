@@ -91,7 +91,7 @@ type layoutRecord struct {
 	// layoutBox laid it out at w×h.
 	measured
 	measuredOK         bool
-	sized              bool
+	sized, autoH       bool
 	w, h               float32
 	tl                 *text.Layout
 	contentW, contentH float64
@@ -328,6 +328,7 @@ func reuseBox(e *node, r *layoutRecord) {
 		b := &c.st.lay
 		c.x, c.y = b.box.X, b.box.Y
 		if b.boxed {
+			c.autoH = b.autoH
 			layoutBox(c, b.box.W, b.box.H)
 		} else {
 			c.w, c.h = b.box.W, b.box.H
@@ -339,7 +340,7 @@ func reuseBox(e *node, r *layoutRecord) {
 // start, and its children's boxes.
 func keepBox(e *node, w, h float32, start uint64) {
 	r := &e.st.lay
-	r.sized, r.w, r.h = true, w, h
+	r.sized, r.w, r.h, r.autoH = true, w, h, e.autoH
 	r.tl = e.tl
 	r.contentW, r.contentH, r.gutter = e.contentW, e.contentH, e.gutter
 	r.measured, r.measuredOK = e.measured, true

@@ -745,6 +745,7 @@ func gridLayout(e *node, cw, ch float32, commit bool) (usedW, usedH float32) {
 		// sized.
 		h := heightAt(c, w, inf)
 		if it.rowSpan == 1 && byBaseline(c, align, e) {
+			c.autoH = takesHeight(e, c, inf, align)
 			layoutBox(c, w, h)
 			it.laidOut = true
 			b, ok := boxBaseline(c)
@@ -838,6 +839,7 @@ func gridLayout(e *node, cw, ch float32, commit bool) (usedW, usedH float32) {
 		}
 		c.x, c.y = e.contentX()+x, e.contentY()+y
 		if !it.laidOut || h != c.h {
+			c.autoH = takesHeight(e, c, ah, align)
 			layoutBox(c, w, h)
 		}
 		dx, dy := c.relative(aw, ah)

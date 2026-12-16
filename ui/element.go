@@ -546,6 +546,9 @@ type node struct {
 
 	// Layout results, in DIPs relative to the window.
 	x, y, w, h float32
+	// autoH is whether h is that of its content, which its children do not
+	// take theirs from, as the parent that lays it out says (takesHeight).
+	autoH bool
 	// contentW and contentH are the size of a scroll container's content.
 	contentW, contentH float64
 	// barInset moves a scroll container's scroll bars in from its edges
@@ -1327,7 +1330,9 @@ func (e *node) KeepFocus() *node { e.flags |= flagKeepFocus; return e }
 // its packages describe elements so, as package ui/editor does.
 func (e *node) Access(fn func(n *platform.AccessNode)) *node { e.accFill = fn; return e }
 
-// AspectRatio makes the height the width divided by r.
+// AspectRatio makes the height the width divided by r, or the width the
+// height times r where the height is what is known: by its Height, or
+// stretched to a row of known height.
 func (e *node) AspectRatio(r float32) *node { e.aspect = r; return e }
 
 // Clip hides what the children draw outside the element.

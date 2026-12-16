@@ -3651,7 +3651,9 @@ func (_handle Element) Arrived(key any) bool {
 	return _node.Arrived(key)
 }
 
-// AspectRatio makes the height the width divided by r.
+// AspectRatio makes the height the width divided by r, or the width the
+// height times r where the height is what is known: by its Height, or
+// stretched to a row of known height.
 func (_handle Element) AspectRatio(r float32) Element {
 	_node := _handle.node()
 	if _node == nil {
