@@ -169,6 +169,18 @@ func TestAvailable(t *testing.T) {
 	}
 }
 
+// Long notes scroll above the checkbox and the buttons, which stay in the
+// window.
+func TestLongNotes(t *testing.T) {
+	s := newSession(available(1, strings.Repeat("- Another fix\n", 100)))
+	tt := ui.NewTester(newWindow(s).view, frontend.ReleaseWidth, frontend.ReleaseHeight)
+	for _, text := range []string{s.texts.AutomaticDownloads, "Install Update"} {
+		if r, ok := tt.Find(text); !ok || r.H == 0 || r.Y+r.H > frontend.ReleaseHeight {
+			t.Errorf("%q is at %v, want it in a window %d high", text, r, frontend.ReleaseHeight)
+		}
+	}
+}
+
 func TestKeys(t *testing.T) {
 	s := newSession(available(1, ""))
 	tt := ui.NewTester(newWindow(s).view, frontend.StatusWidth, 200)

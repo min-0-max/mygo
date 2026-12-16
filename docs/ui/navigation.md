@@ -110,7 +110,7 @@ A page of settings is another case of the `switch` in the view above:
 
 ```go
 case r.Match("/settings/{section...}"):
-	ui.Row(c).Grow(1).Children(func() {
+	ui.Row(c).Grow(1).MinHeight(0).Children(func() {
 		app.sectionList(c) // pushes "/settings/general", "/settings/fonts"
 		r.View(c, func(r *ui.Route) {
 			switch {

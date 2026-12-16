@@ -120,7 +120,7 @@ func newDiffScene(diff bool) *diffScene {
 func (d *diffScene) view(c *context) {
 	t := c.Theme()
 	muted := t.TextMuted
-	coreRow(c).Grow(1).AlignItems(Stretch).Children(func() {
+	coreRow(c).Grow(1).MinHeight(0).AlignItems(Stretch).Children(func() {
 		coreList(c, &d.history, len(d.commits), func(i int) { d.commitRow(c, i, muted) }).
 			Width(300).Shrink(0).Padding(2, 8).Gap(1).Focusable().FocusRing(false).Label("History")
 		if !d.diff {

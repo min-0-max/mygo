@@ -964,7 +964,7 @@ func flexLayout(e *node, cw, ch float32, commit bool) (usedW, usedH float32) {
 			}
 			if v, ok := c.minH.lower(base(ch)); ok {
 				it.minMain = v
-			} else if !c.scrolls() && c.flags&flagClipY == 0 && (c.grow == 0 || e.scrollsMain() || c.aspect > 0 && (e.autoH || !finite(ch))) {
+			} else if !c.scrolls() && c.flags&flagClipY == 0 {
 				// Measured only where it counts: for an item as high as its
 				// basis or its AspectRatio says, or asked to shrink.
 				if c.basis.u != unitAuto || finite(ch) && c.shrink > 0 || c.aspect > 0 && c.kind == kindBox {

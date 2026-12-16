@@ -1076,9 +1076,15 @@ func (e *node) MaxHeightPercent(p float32) *node { e.maxH.setPct(p); return e }
 
 // Grow gives the element a share f of the free space along its parent's
 // main axis: Grow(1) on one child makes it take all of it. Like CSS flex:
-// f, the element then starts from no size (unless Basis says otherwise) and
-// may shrink below its content in a column, which suits a list or editor
-// filling the rest of a window.
+// f, the element then starts from no size (unless Basis says otherwise),
+// and is no smaller than its content, unless it scrolls or clips, as a List
+// does. A column or a row around a List, filling the rest of a window, takes
+// MinHeight(0) to be as high as that rest rather than as all of the rows:
+//
+//	ui.Row(c).Grow(1).MinHeight(0).Children(func() {
+//		app.files(c) // a List
+//		app.preview(c)
+//	})
 func (e *node) Grow(f float32) *node {
 	e.grow = f
 	// As CSS's flex: 1, a basis of 0%: none in a parent of a known size,

@@ -223,7 +223,7 @@ in view:
 
 ```go
 const pad = 8 // the text area's top padding
-ui.Row(c).Grow(1).Children(func() {
+ui.Row(c).Grow(1).MinHeight(0).Children(func() {
 	ui.Box(c).Width(48).FillHeight().Draw(func(p *ui.Painter, r ui.Rect) {
 		top := r.Y + pad - app.scroll.Y // the top of the area's content
 		p.Clip(r, 0, func() {

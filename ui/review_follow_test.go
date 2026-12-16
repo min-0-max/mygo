@@ -10,7 +10,7 @@ import (
 func followTester(s *ListState, n *int, last *float32, below *float32) (*Tester, *time.Time) {
 	now := time.Unix(1000, 0)
 	tt := coreNewTester(func(c *context) {
-		coreColumn(c).Grow(1).Children(func() {
+		coreColumn(c).Grow(1).MinHeight(0).Children(func() {
 			coreList(c, s, *n, func(i int) {
 				h := float32(40)
 				if i == *n-1 {
@@ -110,7 +110,7 @@ func TestReviewFollowStaticContainers(t *testing.T) {
 				}
 				switch kind {
 				case "row":
-					coreRow(c).Grow(1).Children(func() { list().Grow(1) })
+					coreRow(c).Grow(1).MinHeight(0).Children(func() { list().Grow(1) })
 				case "maxh":
 					coreColumn(c).Children(func() { list().MaxHeight(300) })
 				case "grid":
@@ -372,7 +372,7 @@ func TestListFollowGlideKeepsRowsThatStay(t *testing.T) {
 					list(c).Grow(1)
 					return
 				}
-				coreColumn(c).Grow(1).Padding(14).Gap(10).Children(func() {
+				coreColumn(c).Grow(1).MinHeight(0).Padding(14).Gap(10).Children(func() {
 					coreTextf(c, "Chat")
 					coreBox(c).Children(func() {
 						l := list(c).Gap(8).Padding(10)
@@ -425,7 +425,7 @@ func TestListFollowGlideHugStreams(t *testing.T) {
 	s := ListState{FollowEnd: true, FollowAnimation: &Smooth}
 	now := time.Unix(1000, 0)
 	tt := coreNewTester(func(c *context) {
-		coreColumn(c).Grow(1).Padding(14).Gap(10).Children(func() {
+		coreColumn(c).Grow(1).MinHeight(0).Padding(14).Gap(10).Children(func() {
 			coreTextf(c, "Chat")
 			coreBox(c).Children(func() {
 				coreList(c, &s, 3, func(i int) {

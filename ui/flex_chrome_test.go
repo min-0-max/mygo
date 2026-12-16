@@ -824,6 +824,122 @@ func TestFlexRatioAutoMinimum(t *testing.T) {
 	}
 }
 
+// An item that grows in a column has the automatic minimum of any other: that of its content, unless it scrolls, clips or says its own.
+// Chrome 159 gives these in columns 100 wide, 160 high unless one says otherwise, from the top of the column, with flex: 1, as Grow(1).
+func TestFlexGrowMinimum(t *testing.T) {
+	square := NewBitmap(image.NewRGBA(image.Rect(0, 0, 70, 70)))
+	var items []*node
+	add := func(e *node) *node { items = append(items, e); return e }
+	block := func(c *context, h float32) { coreBox(c).Size(10, h).Shrink(0) }
+	grow := func(c *context, h float32) *node { return add(coreColumn(c).Grow(1)).Children(func() { block(c, h) }) }
+	empty := func(c *context) *node { return add(coreBox(c).Grow(1)) }
+	ratio := func(c *context, h float32) *node {
+		return add(coreBox(c).AspectRatio(1).Width(40).Grow(1).Children(func() { block(c, h) }))
+	}
+	auto := func(e *node) *node { e.basis = length{}; return e } // flex-basis: auto
+	words := func(c *context) *node {
+		return add(coreText(c, "a\na\na\na\na").FontSize(16).FixedLineHeight(24).Grow(1))
+	}
+	scroller := func(c *context) *node {
+		return add(coreScroll(c).Scrollbars(false).Grow(1).Children(func() { block(c, 400) }))
+	}
+	var area, long = "a", strings.Repeat("a\n", 9)
+	for _, tc := range []struct {
+		name  string
+		style func(e *node)
+		build func(c *context)
+		want  [][2]float32 // the top and the height of each item
+	}{
+		{"boxes with a ratio, sized by it first", nil, func(c *context) { auto(ratio(c, 90)); auto(ratio(c, 0)) }, [][2]float32{{0, 90}, {90, 70}}},
+		{"boxes with a ratio", nil, func(c *context) { ratio(c, 90); ratio(c, 0) }, [][2]float32{{0, 90}, {90, 70}}},
+		{"boxes with a ratio, no least height", nil, func(c *context) { ratio(c, 90).MinHeight(0); ratio(c, 0) }, [][2]float32{{0, 80}, {80, 80}}},
+		{"a box", nil, func(c *context) { grow(c, 90); empty(c) }, [][2]float32{{0, 90}, {90, 70}}},
+		{"a box that fits", nil, func(c *context) { grow(c, 60); empty(c) }, [][2]float32{{0, 80}, {80, 80}}},
+		{"two boxes past the column", nil, func(c *context) { grow(c, 90); grow(c, 90) }, [][2]float32{{0, 90}, {90, 90}}},
+		{"a box beside one that keeps its height", nil, func(c *context) { grow(c, 120); add(coreBox(c).Height(80).Shrink(0)) }, [][2]float32{{0, 120}, {120, 80}}},
+		{"a box beside one that shrinks", nil, func(c *context) { grow(c, 120); add(coreBox(c).Height(80)) }, [][2]float32{{0, 120}, {120, 40}}},
+		{"a box, no least height", nil, func(c *context) { grow(c, 90).MinHeight(0); empty(c) }, [][2]float32{{0, 80}, {80, 80}}},
+		{"a box at least 100 high", nil, func(c *context) { grow(c, 20).MinHeight(100); empty(c) }, [][2]float32{{0, 100}, {100, 60}}},
+		{"a box 50 high", nil, func(c *context) { grow(c, 120).Height(50); empty(c).Grow(3) }, [][2]float32{{0, 50}, {50, 110}}},
+		{"a box 50 high, from there", nil, func(c *context) { auto(grow(c, 120).Height(50)); empty(c).Grow(3) }, [][2]float32{{0, 77.5}, {77.5, 82.5}}},
+		{"a box at most 60 high", nil, func(c *context) { grow(c, 90).MaxHeight(60); empty(c).Grow(3) }, [][2]float32{{0, 60}, {60, 100}}},
+		{"a box at most half as high", nil, func(c *context) { grow(c, 120).MaxHeightPercent(50); empty(c).Grow(3) }, [][2]float32{{0, 80}, {80, 80}}},
+		{"a padded box", nil, func(c *context) { grow(c, 90).Padding(10); empty(c) }, [][2]float32{{0, 110}, {110, 50}}},
+		{"a box with margins", nil, func(c *context) { grow(c, 90).MarginY(5); empty(c) }, [][2]float32{{5, 90}, {100, 60}}},
+		{"a box, with a gap", func(e *node) { e.Gap(10) }, func(c *context) { grow(c, 90); empty(c) }, [][2]float32{{0, 90}, {100, 60}}},
+		{"a box from 30", nil, func(c *context) { grow(c, 90).Basis(30); empty(c) }, [][2]float32{{0, 95}, {95, 65}}},
+		{"a box not shrinking", nil, func(c *context) { grow(c, 90).Shrink(0); empty(c) }, [][2]float32{{0, 90}, {90, 70}}},
+		{"a box, clipped", nil, func(c *context) { grow(c, 90).Clip(); empty(c) }, [][2]float32{{0, 80}, {80, 80}}},
+		{"a box that scrolls", nil, func(c *context) { scroller(c); empty(c) }, [][2]float32{{0, 80}, {80, 80}}},
+		{"boxes in a column that scrolls", func(e *node) { e.flags |= flagScrollY; e.Scrollbars(false) }, func(c *context) { grow(c, 90); grow(c, 90) }, [][2]float32{{0, 90}, {90, 90}}},
+		{"a column in a column", nil, func(c *context) { add(coreColumn(c).Grow(1)).Children(func() { grow(c, 200) }) }, [][2]float32{{0, 200}, {0, 200}}},
+		{"a column around one that scrolls", nil, func(c *context) {
+			add(coreColumn(c).Grow(1)).Children(func() { coreBox(c).Height(20).Shrink(0); scroller(c) })
+		}, [][2]float32{{0, 420}, {20, 400}}},
+		{"a column around one that scrolls, no least height", nil, func(c *context) {
+			add(coreColumn(c).Grow(1).MinHeight(0)).Children(func() { coreBox(c).Height(20).Shrink(0); scroller(c) })
+		}, [][2]float32{{0, 160}, {20, 140}}},
+		{"a row around one that scrolls", nil, func(c *context) {
+			add(coreRow(c).AlignItems(Stretch).Grow(1)).Children(func() { scroller(c) })
+		}, [][2]float32{{0, 400}, {0, 400}}},
+		{"a row around one that scrolls, no least height", nil, func(c *context) {
+			add(coreRow(c).AlignItems(Stretch).Grow(1).MinHeight(0)).Children(func() { scroller(c) })
+		}, [][2]float32{{0, 160}, {0, 160}}},
+		{"text", nil, func(c *context) { words(c); empty(c) }, [][2]float32{{0, 120}, {120, 40}}},
+		{"text, no least height", nil, func(c *context) { words(c).MinHeight(0); empty(c) }, [][2]float32{{0, 80}, {80, 80}}},
+		{"text, clipped", nil, func(c *context) { words(c).Clip(); empty(c) }, [][2]float32{{0, 80}, {80, 80}}},
+		{"an image", nil, func(c *context) { add(coreImage(c, square)).Grow(1); empty(c).Grow(2) }, [][2]float32{{0, 100}, {100, 60}}},
+		{"an image at the start", nil, func(c *context) { add(coreImage(c, square)).Grow(1).AlignSelf(Start); empty(c).Grow(2) }, [][2]float32{{0, 70}, {70, 90}}},
+		{"an image, no least height", nil, func(c *context) { add(coreImage(c, square)).Grow(1).MinHeight(0); empty(c).Grow(2) }, [][2]float32{{0, 160. / 3}, {160. / 3, 320. / 3}}},
+		{"a text area", nil, func(c *context) {
+			add(coreTextAreaBase(c, &long)).FontSize(16).FixedLineHeight(24).Grow(1)
+			empty(c)
+			add(coreBox(c).Height(140).Shrink(0))
+		}, [][2]float32{{0, 10}, {10, 10}, {20, 140}}},
+		{"an input", nil, func(c *context) {
+			add(coreTextInputBase(c, &area)).FontSize(16).FixedLineHeight(24).Grow(1)
+			empty(c)
+			add(coreBox(c).Height(140).Shrink(0))
+		}, [][2]float32{{0, 24}, {24, 0}, {24, 140}}},
+		{"a grid", nil, func(c *context) {
+			add(coreGrid(c).Columns(2).Grow(1).Children(func() {
+				for range 4 {
+					block(c, 60)
+				}
+			}))
+			empty(c)
+		}, [][2]float32{{0, 120}, {120, 40}}},
+		{"a box in a column as high as its content", func(e *node) { e.height = length{} }, func(c *context) { grow(c, 90); empty(c) }, [][2]float32{{0, 90}, {90, 0}}},
+		{"a box in a column as high as its content, at most 100", func(e *node) { e.height = length{}; e.MaxHeight(100) }, func(c *context) { grow(c, 120); empty(c) }, [][2]float32{{0, 120}, {120, 0}}},
+		{"boxes on two lines", func(e *node) { e.Wrap() }, func(c *context) { grow(c, 90); grow(c, 90) }, [][2]float32{{0, 160}, {0, 160}}},
+		{"boxes on a line", func(e *node) { e.Wrap() }, func(c *context) { grow(c, 90); grow(c, 60) }, [][2]float32{{0, 90}, {90, 70}}},
+	} {
+		var box *node
+		coreNewTester(func(c *context) {
+			items = items[:0]
+			coreRow(c).Size(300, 300).AlignItems(Start).Children(func() {
+				box = coreColumn(c).Size(100, 160)
+				if tc.style != nil {
+					tc.style(box)
+				}
+				box.Children(func() { tc.build(c) })
+			})
+		}, 400, 400)
+		if len(items) != len(tc.want) {
+			t.Fatalf("%s: %d items, want %d", tc.name, len(items), len(tc.want))
+		}
+		for i, e := range items {
+			top := e.y
+			if e.parent != box {
+				top += e.parent.y
+			}
+			if !nearChrome(top, tc.want[i][0]) || !nearChrome(e.h, tc.want[i][1]) {
+				t.Errorf("%s: item %d is %v high at %v, want %v at %v", tc.name, i, e.h, top, tc.want[i][1], tc.want[i][0])
+			}
+		}
+	}
+}
+
 // A row that scrolls down is laid in its view, and scrolls by what its children are past it, as far as Chrome 159 does.
 func TestScrollRowReach(t *testing.T) {
 	children := func(c *context) {

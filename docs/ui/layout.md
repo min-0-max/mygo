@@ -43,7 +43,19 @@ ui.Row(c).Gap(8).Padding(12).Children(func() {
   pushes the elements after it to the end. `Shrink`, `Basis` and
   `BasisPercent` work as in CSS: where the children do not fit, each shrinks,
   also below its `Width` or `Height`, down to its content, unless
-  `Shrink(0)` keeps its size.
+  `Shrink(0)` keeps its size. One with `Grow` is no smaller than its content
+  either, unless it scrolls or clips, as a [list](list.md), a
+  [split view](split.md) or a text area does. A row or a column around a
+  list is as high as all its rows, then: `MinHeight(0)` lets it be as high as
+  the room there is, as CSS's `min-height: 0` does, and the list scrolls in
+  it (`MinWidth(0)` does the same along a row):
+
+  ```go
+  ui.Row(c).Grow(1).MinHeight(0).AlignItems(ui.Stretch).Children(func() {
+  	app.folders(c) // a Sidebar
+  	app.messages(c) // a List
+  })
+  ```
 - `AspectRatio` keeps an element's proportions, as an image keeps its
   picture's: with a `Width` alone the height follows, with a `Height` alone
   the width does. Stretched across a row or a column of known size, the other

@@ -58,6 +58,36 @@ func TestTabs(t *testing.T) {
 	}
 }
 
+// A split takes the room a column leaves it, however high what is in its
+// panes, which clip.
+func TestSplitInColumn(t *testing.T) {
+	size, percent := float32(120), float32(50)
+	rows := func(c *context) func() {
+		return func() {
+			for range 40 {
+				coreBox(c).Height(20).Shrink(0)
+			}
+		}
+	}
+	for name, split := range map[string]func(c *context) *node{
+		"Split":                func(c *context) *node { return coreSplit(c, &size, rows(c), rows(c)) },
+		"SplitVertical":        func(c *context) *node { return coreSplitVertical(c, &size, rows(c), rows(c)) },
+		"SplitPercent":         func(c *context) *node { return coreSplitPercent(c, &percent, rows(c), rows(c)) },
+		"SplitVerticalPercent": func(c *context) *node { return coreSplitVerticalPercent(c, &percent, rows(c), rows(c)) },
+	} {
+		var e, below *node
+		coreNewTester(func(c *context) {
+			coreColumn(c).Fill().Children(func() {
+				e = split(c).Grow(1)
+				below = coreBox(c).Height(40).Shrink(0)
+			})
+		}, 400, 300)
+		if e.h != 260 || below.y != 260 {
+			t.Errorf("%s: it is %v high over what is at %v, want 260 over 260", name, e.h, below.y)
+		}
+	}
+}
+
 func TestSplit(t *testing.T) {
 	size := float32(120)
 	tt := coreNewTester(func(c *context) {

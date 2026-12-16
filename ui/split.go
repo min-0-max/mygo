@@ -97,7 +97,9 @@ func split(c *context, size *float32, first, second func(), vertical, inPercent 
 			n.MinWidth(v)
 		}
 	}
-	e := stack().AlignItems(Stretch)
+	// Its panes clip, so that a column may make it less high than what is
+	// in them, as it does what scrolls.
+	e := stack().AlignItems(Stretch).MinHeight(0)
 	e.widget = "Split"
 	// reset is what SplitReset said of the split in the build before, which
 	// the input since applies by; this build's SplitReset says what the

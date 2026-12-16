@@ -82,7 +82,7 @@ func (w *window) view(c *ui.Context) {
 
 	var body, aside, buttons ui.Element
 	ui.Column(c).Fill().Padding(padTop, padSide, padBottom).Gap(footGap).Children(func() {
-		top := w.row(c).Grow(1).Gap(iconGap).AlignItems(ui.Start)
+		top := w.row(c).Grow(1).MinHeight(0).Gap(iconGap).AlignItems(ui.Start)
 		if v.Release {
 			top.AlignItems(ui.Stretch)
 		}
@@ -133,7 +133,7 @@ func (w *window) body(c *ui.Context, t *ui.Theme, v frontend.View) {
 		ui.Text(c.Key("detail"), v.Detail).FontSize(small).TextColor(t.TextMuted).Selectable()
 	}
 	if len(v.Notes) > 0 {
-		ui.Column(c.Key("notes")).Grow(1).Margin(6, 0, 0, 0).Children(func() {
+		ui.Column(c.Key("notes")).Grow(1).MinHeight(0).Margin(6, 0, 0, 0).Children(func() {
 			ui.Text(c, w.texts.ReleaseNotes).FontSize(small).Bold().Margin(0, 0, 4, 0)
 			ui.Scroll(c).Grow(1).Background(panel(t)).Border(1, t.Border).Padding(8, 12).Children(func() {
 				notes(c, t, v.Notes)
