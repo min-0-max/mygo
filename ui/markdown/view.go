@@ -654,7 +654,7 @@ func (st *viewState) marker(c *ui.Context, list, item *parser.Block, n, depth in
 			size := th.em(0.95)
 			lineH := th.FontSize * th.LineHeight * 1.2
 			checked := item.Task == parser.Checked
-			cb := ui.Box(c).Size(size, size).Radius(max(3, size/5)).Margin(max(0, (lineH-size)/2-1), 0, 0, 0).Role(ui.RoleCheckBox).Checked(checked)
+			cb := ui.Box(c).Size(size, size).Shrink(0).Radius(max(3, size/5)).Margin(max(0, (lineH-size)/2-1), 0, 0, 0).Role(ui.RoleCheckBox).Checked(checked)
 			if checked {
 				cb.Background(th.Checkbox).Draw(func(p *ui.Painter, r ui.Rect) {
 					path := &ui.Path{}
@@ -667,10 +667,10 @@ func (st *viewState) marker(c *ui.Context, list, item *parser.Block, n, depth in
 				cb.Border(1.5, th.Muted)
 			}
 		case list.Ordered:
-			ui.Text(c, itoa(n)+string(list.Marker)).TextColor(th.Muted).Width(width - th.em(0.4)).TextAlign(ui.End).FontFeatures("tnum")
+			ui.Text(c, itoa(n)+string(list.Marker)).TextColor(th.Muted).Width(width - th.em(0.4)).Shrink(0).TextAlign(ui.End).FontFeatures("tnum")
 		default:
 			bullets := [...]string{"•", "◦", "▪"}
-			ui.Text(c, bullets[min(depth, 2)]).TextColor(th.Muted).Width(width - th.em(0.5)).TextAlign(ui.Center)
+			ui.Text(c, bullets[min(depth, 2)]).TextColor(th.Muted).Width(width - th.em(0.5)).Shrink(0).TextAlign(ui.Center)
 		}
 	})
 }

@@ -234,7 +234,7 @@ func calendarGrid(c *context, grid *node, date, cursor *time.Time, moveChooses b
 		coreRow(c).Children(func() {
 			for i := range 7 {
 				d := names[(int(first)+i)%7]
-				coreText(c, d).Width(t.Space(8)).TextAlign(Center).FontSize(t.FontSize - 2).TextColor(t.TextMuted).Role(RoleColumnHeader)
+				coreText(c, d).Width(t.Space(8)).Shrink(0).TextAlign(Center).FontSize(t.FontSize - 2).TextColor(t.TextMuted).Role(RoleColumnHeader)
 			}
 		})
 		// Six weeks from the first day of the week on or before the first.
@@ -247,7 +247,7 @@ func calendarGrid(c *context, grid *node, date, cursor *time.Time, moveChooses b
 					label := c.formatted(fmtKey{locale, fmtDay, dayNumber(day)}, func() string {
 						return i18n.FormatDate(locale, day, i18n.DateOptions{Skeleton: "yMMMMd"})
 					})
-					cell := coreBox(c).Size(t.Space(8), t.Space(7)).Center().Radius(t.Radius).Role(RoleButton).Label(label)
+					cell := coreBox(c).Size(t.Space(8), t.Space(7)).Shrink(0).Center().Radius(t.Radius).Role(RoleButton).Label(label)
 					cell.flags |= flagClickable | flagHover
 					cell.afterInput(func() {
 						if cell.Clicked() {

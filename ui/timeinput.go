@@ -65,7 +65,7 @@ func coreTimeInput(c *context, tm *time.Time) *node {
 			if k == 1 {
 				coreText(c, sep).TextColor(t.TextMuted).Padding(0, 1).Role(RoleNone)
 			} else if i > 0 {
-				coreBox(c).Width(t.Space(1)).Role(RoleNone)
+				coreBox(c).Width(t.Space(1)).Shrink(0).Role(RoleNone)
 			}
 			seg := coreBox(c).Padding(0, t.Space(0.5)).Radius(t.Space(1)).Focusable().FocusRing(false).Role(RoleStepper)
 			seg.flags |= flagTypeSelect

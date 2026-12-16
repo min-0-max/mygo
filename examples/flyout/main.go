@@ -41,7 +41,7 @@ func (a *app) view(c *ui.Context) {
 	t := c.Theme()
 	ui.Column(c).Fill().Center().Gap(12).Padding(16).Children(func() {
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.Box(c).Width(14).Height(14).Radius(7).Background(colors[a.color].color)
+			ui.Box(c).Width(14).Height(14).Shrink(0).Radius(7).Background(colors[a.color].color)
 			b := ui.Button(c.Key("color"), colors[a.color].name+" ▾")
 			if b.Clicked() {
 				a.toggleList(b.Bounds())
@@ -113,7 +113,7 @@ func (a *app) listView(c *ui.Context) {
 				a.choose(i)
 			}
 			row.Children(func() {
-				ui.Box(c).Width(12).Height(12).Radius(6).Background(col.color)
+				ui.Box(c).Width(12).Height(12).Shrink(0).Radius(6).Background(col.color)
 				text := ui.Text(c, col.name)
 				if i == a.hover {
 					text.TextColor(t.AccentText)

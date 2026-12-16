@@ -142,7 +142,7 @@ func (a *app) toolbar(c *ui.Context, doc *richtext.Document) {
 		}
 		return b
 	}
-	divider := func() { ui.Box(c).Width(1).Height(20).Background(t.Border) }
+	divider := func() { ui.Box(c).Width(1).Height(20).Shrink(0).Background(t.Border) }
 	ui.Row(c).Gap(4).Wrap().AlignItems(ui.Center).Children(func() {
 		style := map[int]string{0: "Body", 1: "Title", 2: "Heading", 3: "Subheading"}[f.Paragraph.Heading]
 		if f.ParagraphsMixed {

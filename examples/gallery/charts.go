@@ -83,7 +83,7 @@ func legend(c *ui.Context, names []string) {
 	ui.Row(c).Gap(14).Wrap().Children(func() {
 		for i, name := range names {
 			ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-				ui.Box(c).Size(10, 10).Radius(3).Background(chartColors[i])
+				ui.Box(c).Size(10, 10).Shrink(0).Radius(3).Background(chartColors[i])
 				ui.Text(c, name).FontSize(12).TextColor(c.Theme().TextMuted)
 			})
 		}
@@ -313,7 +313,7 @@ func (g *gallery) donutChart(c *ui.Context) {
 		ui.Column(c).Gap(8).Children(func() {
 			for i, name := range chartPlatforms {
 				ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-					ui.Box(c).Size(10, 10).Radius(3).Background(chartColors[i])
+					ui.Box(c).Size(10, 10).Shrink(0).Radius(3).Background(chartColors[i])
 					ui.Text(c, name).FontSize(13).Width(70)
 					ui.Text(c, fmt.Sprintf("%.0f%%", chartShares[i])).FontSize(13).TextColor(t.TextMuted)
 				})

@@ -72,7 +72,7 @@ func DefaultSeparator(c *ui.Context, sep ui.Element, s *DiffSeparator) {
 				fn()
 			}
 			chevron := func(dir int, label string, fn func()) {
-				b := ui.ButtonBase(c).Key(label).Size(20, 20).Radius(4).Label(label).Tooltip(label).Cursor(ui.CursorPointer)
+				b := ui.ButtonBase(c).Key(label).Size(20, 20).Shrink(0).Radius(4).Label(label).Tooltip(label).Cursor(ui.CursorPointer)
 				if b.Hovered() {
 					b.Background(ct.Text.Alpha(0.08))
 				}

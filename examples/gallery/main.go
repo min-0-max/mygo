@@ -1461,7 +1461,7 @@ func (g *gallery) glassPage(c *ui.Context) {
 			for i := range 12 {
 				ui.Row(c).Gap(14).Children(func() {
 					a, b := tiles[i%len(tiles)], tiles[(i+2)%len(tiles)]
-					ui.Box(c).Size(180, 96).Radius(12).Gradient(a, b, 135)
+					ui.Box(c).Size(180, 96).Shrink(0).Radius(12).Gradient(a, b, 135)
 					ui.Column(c).Grow(1).Gap(4).Children(func() {
 						ui.Text(c, fmt.Sprintf("Photo %d", i+1)).Bold()
 						ui.Text(c, "Glass bends the light along its rim, and frosts what is under its middle.").TextColor(t.TextMuted)
@@ -1771,7 +1771,7 @@ func (g *gallery) motion(c *ui.Context) {
 				removed := -1
 				for _, it := range g.items {
 					ui.Row(c.Key(it.id)).Padding(8, 10).Gap(10).AlignItems(ui.Center).Background(t.Background).Transition(itemMotion).Children(func() {
-						ui.Box(c).Size(10, 10).Radius(5).Background(motionColors[it.id%len(motionColors)])
+						ui.Box(c).Size(10, 10).Shrink(0).Radius(5).Background(motionColors[it.id%len(motionColors)])
 						ui.Text(c, it.name).Grow(1)
 						if ui.Button(c, "Remove").Clicked() {
 							removed = it.id // once the loop over the items is done

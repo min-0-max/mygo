@@ -132,7 +132,7 @@ func (in *inspector) toolbar(c *context, rt *engine) {
 		if pick.Clicked() {
 			in.picking, in.hovered, in.tab = !in.picking, 0, inspElements
 		}
-		coreBox(c).Width(1).Height(16).MarginX(4).Background(pal.border)
+		coreBox(c).Width(1).Height(16).Shrink(0).MarginX(4).Background(pal.border)
 		issues := "Issues"
 		if n := len(rt.warnings); n > 0 {
 			issues = fmt.Sprintf("Issues %d", n)
@@ -175,7 +175,7 @@ func (in *inspector) toolbar(c *context, rt *engine) {
 // content.
 func (in *inspector) iconButton(c *context, icon *SVG, on bool, label string) *node {
 	pal := &in.pal
-	b := coreBox(c).Size(26, 24).Radius(4).Center().Label(label).Role(RoleButton).Tooltip(label)
+	b := coreBox(c).Size(26, 24).Shrink(0).Radius(4).Center().Label(label).Role(RoleButton).Tooltip(label)
 	color := pal.muted
 	switch {
 	case on:

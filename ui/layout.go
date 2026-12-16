@@ -480,11 +480,18 @@ func autoMinWidth(c *node) float32 {
 	if c.scrolls() || c.flags&flagClipX != 0 {
 		return c.padX()
 	}
-	w := intrinsic(c, false)
-	if v, ok := c.width.resolve(-1); ok {
-		w = min(w, v)
+	return max(c.clampW(leastWidth(c, -1), inf), c.padX())
+}
+
+// leastWidth returns the content-based minimum width of an item of a row cw wide (-1 or inf when unknown), which has no minimum of its own
+// and does not clip sideways, as CSS has it (flexbox §4.5): the min-content width of its content, or its width where that is less. What an
+// input or an image shows has the size it has without a width.
+func leastWidth(c *node, cw float32) float32 {
+	set, ok := c.width.resolve(base(cw))
+	if !ok {
+		return contentWidth(c, false)
 	}
-	return max(w, c.padX())
+	return min(set, contentWidth(c, c.kind == kindInput || c.kind == kindImage))
 }
 
 // fitWidth returns the width of an element sized by its content within
@@ -810,10 +817,7 @@ func flexLayout(e *node, cw, ch float32, commit bool) (usedW, usedH float32) {
 			if v, ok := c.minW.lower(base(cw)); ok {
 				it.minMain = v
 			} else if !c.scrolls() && c.flags&flagClipX == 0 {
-				it.minMain = min(intrinsic(c, false), it.maxMain)
-				if v, ok := c.width.resolve(base(cw)); ok {
-					it.minMain = min(it.minMain, v)
-				}
+				it.minMain = min(leastWidth(c, cw), it.maxMain)
 			}
 		} else {
 			if v, ok := c.maxH.upper(base(ch)); ok {

@@ -167,7 +167,7 @@ func (a *app) message(c *ui.Context, m *message) {
 	}
 	last := m == a.messages[len(a.messages)-1]
 	ui.Row(c).Gap(12).AlignItems(ui.Start).Children(func() {
-		avatar := ui.Box(c).Size(30, 30).Margin(-3, 0, 0, 0)
+		avatar := ui.Box(c).Size(30, 30).Shrink(0).Margin(-3, 0, 0, 0)
 		if last {
 			avatar.Draw(a.drawOrb)
 		} else {
@@ -196,7 +196,7 @@ func (a *app) composer(c *ui.Context) {
 				if a.busy {
 					label = "Stop"
 				}
-				send := ui.Box(c).Size(34, 34).Radius(17).Label(label).Cursor(ui.CursorPointer)
+				send := ui.Box(c).Size(34, 34).Shrink(0).Radius(17).Label(label).Cursor(ui.CursorPointer)
 				switch {
 				case a.busy || ready:
 					send.Background(t.Text)

@@ -115,7 +115,7 @@ func (a *app) view(c *ui.Context) {
 			side.Children(func() { a.sidebar(c, vibrant) })
 		})
 		if w > 0 {
-			ui.Box(c).Width(1).Background(t.Border)
+			ui.Box(c).Width(1).Shrink(0).Background(t.Border)
 		}
 		a.pane(c, vibrant, 20+(1-shown)*(bar.Left+36))
 	})

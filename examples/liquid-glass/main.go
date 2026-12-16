@@ -177,7 +177,7 @@ func (g *gallery) view(c *ui.Context) {
 			side.Background(t.Surface)
 		}
 		side.Children(func() { g.sidebar(c, vibrant) })
-		ui.Box(c).Width(1).Background(t.Border)
+		ui.Box(c).Width(1).Shrink(0).Background(t.Border)
 		pane := ui.Column(c).Grow(1).MinWidth(0)
 		// The window's glass shows through the pane on its own page.
 		if !(g.page == pageWindow && vibrant) {
@@ -340,7 +340,7 @@ func (g *gallery) mergedPage(c *ui.Context) {
 				for i := range 10 {
 					a, b := cards[i%len(cards)][0], cards[i%len(cards)][1]
 					ui.Row(c).AlignSelf(ui.Stretch).Gap(12).Children(func() {
-						ui.Box(c).Size(64, 52).Radius(10).Gradient(a, b, 135)
+						ui.Box(c).Size(64, 52).Shrink(0).Radius(10).Gradient(a, b, 135)
 						ui.Column(c).Grow(1).Gap(2).Children(func() {
 							ui.Textf(c, "Card %d", i+1).Bold().TextColor(ui.RGB(255, 255, 255))
 							ui.Text(c, "This content moves under the panes.").FontSize(12).TextColor(ui.RGBA(255, 255, 255, 0.6))
@@ -407,7 +407,7 @@ func (g *gallery) edgesPage(c *ui.Context) {
 				for i := range 14 {
 					a, b := cards[i%len(cards)][0], cards[i%len(cards)][1]
 					ui.Row(c).AlignSelf(ui.Stretch).Gap(12).Children(func() {
-						ui.Box(c).Size(64, 52).Radius(10).Gradient(a, b, 135)
+						ui.Box(c).Size(64, 52).Shrink(0).Radius(10).Gradient(a, b, 135)
 						ui.Column(c).Grow(1).Gap(2).Children(func() {
 							ui.Textf(c, "Content %d", i+1).Bold().TextColor(ui.RGB(255, 255, 255))
 							ui.Text(c, "Scroll it under the bar.").FontSize(12).TextColor(ui.RGBA(255, 255, 255, 0.6))
@@ -448,7 +448,7 @@ func (g *gallery) clarityPage(c *ui.Context) {
 							ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 								for j := range 3 {
 									a, b := cards[(i+j)%len(cards)][0], cards[(i+j)%len(cards)][1]
-									ui.Box(c).Size(24, 24).Radius(6).Gradient(a, b, 135)
+									ui.Box(c).Size(24, 24).Shrink(0).Radius(6).Gradient(a, b, 135)
 								}
 								ui.Textf(c, "Line %d under the glass", i+1).FontSize(13).Bold().TextColor(ui.RGB(255, 255, 255)).SingleLine()
 							})
@@ -471,7 +471,7 @@ func (g *gallery) blurPage(c *ui.Context) {
 				for i := range 14 {
 					a, b := cards[i%len(cards)][0], cards[i%len(cards)][1]
 					ui.Row(c).AlignSelf(ui.Stretch).Gap(12).Children(func() {
-						ui.Box(c).Size(64, 52).Radius(10).Gradient(a, b, 135)
+						ui.Box(c).Size(64, 52).Shrink(0).Radius(10).Gradient(a, b, 135)
 						ui.Textf(c, "Blur %d", i+1).Bold().TextColor(ui.RGB(255, 255, 255))
 					})
 				}

@@ -52,21 +52,21 @@ func (g *gallery) richText(c *ui.Context) {
 		button("U", f.Underline == richtext.FormatOn, doc.ToggleUnderline)
 		button("S", f.Strikethrough == richtext.FormatOn, doc.ToggleStrikethrough)
 		button("</>", f.Code == richtext.FormatOn, doc.ToggleCode)
-		ui.Box(c).Width(1).Height(20).Background(t.Border)
+		ui.Box(c).Width(1).Height(20).Shrink(0).Background(t.Border)
 		for level, name := range []string{"Body", "H1", "H2", "H3"} {
 			button(name, !f.ParagraphsMixed && f.Paragraph.Heading == level, func() { doc.SetHeading(level) })
 		}
-		ui.Box(c).Width(1).Height(20).Background(t.Border)
+		ui.Box(c).Width(1).Height(20).Shrink(0).Background(t.Border)
 		button("• List", f.Paragraph.List == richtext.Bullets, func() { doc.ToggleList(richtext.Bullets) })
 		button("1. List", f.Paragraph.List == richtext.Numbers, func() { doc.ToggleList(richtext.Numbers) })
 		button("☑ Tasks", f.Paragraph.List == richtext.Tasks, func() { doc.ToggleList(richtext.Tasks) })
 		button("❝", f.Paragraph.Quote, doc.ToggleQuote)
 		button("{ }", f.Paragraph.CodeBlock, doc.ToggleCodeBlock)
-		ui.Box(c).Width(1).Height(20).Background(t.Border)
+		ui.Box(c).Width(1).Height(20).Shrink(0).Background(t.Border)
 		button("Left", f.Paragraph.Align == ui.Start, func() { doc.SetAlign(ui.Start) })
 		button("Center", f.Paragraph.Align == ui.Center, func() { doc.SetAlign(ui.Center) })
 		button("Right", f.Paragraph.Align == ui.End, func() { doc.SetAlign(ui.End) })
-		ui.Box(c).Width(1).Height(20).Background(t.Border)
+		ui.Box(c).Width(1).Height(20).Shrink(0).Background(t.Border)
 		if ui.Button(c, "Undo").KeepFocus().Disabled(!doc.CanUndo()).Clicked() {
 			doc.Undo()
 		}

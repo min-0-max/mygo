@@ -433,7 +433,7 @@ func DefaultCompletions(c *ui.Context, panel ui.Element, m *CompletionMenu) {
 					row.Background(t.Accent.Alpha(0.18))
 				}
 				row.Children(func() {
-					ui.Text(c, it.Kind.Icon()).Font("monospace").FontSize(font.Size - 1).TextColor(ct.TokenColor(it.Kind.Token())).Width(t.Space(3))
+					ui.Text(c, it.Kind.Icon()).Font("monospace").FontSize(font.Size - 1).TextColor(ct.TokenColor(it.Kind.Token())).Width(t.Space(3)).Shrink(0)
 					ui.Text(c, it.Label).Font(font.Family).FontSize(font.Size).TextColor(ct.Text).SingleLine().Shrink(1)
 					if it.Detail != "" {
 						ui.Text(c, it.Detail).FontSize(font.Size - 1).TextColor(t.TextMuted).SingleLine().Shrink(1).Grow(1).TextAlign(ui.End)
@@ -512,7 +512,7 @@ func DefaultHover(c *ui.Context, panel ui.Element, h *HoverCard) {
 	panel.Children(func() {
 		for _, d := range h.Diagnostics() {
 			ui.Row(c).Gap(t.Space(1.5)).Children(func() {
-				ui.Box(c).Width(3).Radius(1.5).Background(ct.SeverityColor(d.Severity)).AlignSelf(ui.Stretch)
+				ui.Box(c).Width(3).Shrink(0).Radius(1.5).Background(ct.SeverityColor(d.Severity)).AlignSelf(ui.Stretch)
 				msg := d.Message
 				if d.Source != "" {
 					msg += " (" + d.Source + ")"

@@ -142,7 +142,7 @@ func chartStacked(c *ui.Context, t *ui.Theme) {
 	ui.Row(c).Gap(14).Children(func() {
 		for s, name := range names {
 			ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-				ui.Box(c).Size(10, 10).Radius(3).Background(colors[s])
+				ui.Box(c).Size(10, 10).Shrink(0).Radius(3).Background(colors[s])
 				ui.Text(c, name).FontSize(12).TextColor(t.TextMuted)
 			})
 		}
@@ -193,7 +193,7 @@ func chartDonut(c *ui.Context, t *ui.Theme) {
 		ui.Column(c).Gap(6).Children(func() {
 			for i, name := range chartNames {
 				ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-					ui.Box(c).Size(10, 10).Radius(3).Background(colors[i])
+					ui.Box(c).Size(10, 10).Shrink(0).Radius(3).Background(colors[i])
 					ui.Text(c, fmt.Sprintf("%s  %.0f%%", name, chartShares[i])).FontSize(12)
 				})
 			}
