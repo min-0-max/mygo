@@ -524,7 +524,9 @@ func coreScrollHorizontal(c *context) *node {
 // ScrollBoth creates a container that scrolls its children both ways, as
 // a canvas, a wide table or code does. Give it a size, or Grow it within
 // its parent. Its children stretch to its width, where texts wrap: NoWrap
-// keeps the long lines of code, which it scrolls over.
+// keeps the long lines of code, which it scrolls over. Made a grid with
+// Grid, it lays its tracks out in its view the same way, and scrolls past
+// those that don't fit.
 func coreScrollBoth(c *context) *node {
 	e := coreBox(c)
 	e.flags |= flagScrollX | flagScrollY | flagHover

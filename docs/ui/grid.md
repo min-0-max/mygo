@@ -78,9 +78,31 @@ Children stretch to fill their cells unless `JustifyItems` (horizontally)
 and `AlignItems` (vertically) say otherwise, or `JustifySelf` and
 `AlignSelf` for one; automatic margins center them. `AlignItems(ui.Baseline)`
 lines up the first lines of text of the items of each row, as in a
-[row](layout.md#alignment). Tracks that fit their
-content share the room left over unless `Justify` or `AlignContent` place
-them instead.
+[row](layout.md#alignment). Tracks that fit their content share the room left
+over unless `Justify` or `AlignContent` place them instead.
+
+## Scrolling
+
+A grid that scrolls itself, as `ui.Scroll(c).Grid()` down or
+`ui.ScrollBoth(c).Grid()` both ways, is laid out in its view, as the items
+of a [scroll container](scroll.md) are: its `Fr` tracks share the room it
+shows, its `FitContent` tracks are as wide or high as their content and
+scroll past it when they don't fit, and an item wider than its cell scrolls
+too. Give it a size, or grow it within its parent. Right to left, a grid that
+scrolls sideways shows the start of its columns, at the right, first.
+
+```go
+ui.ScrollBoth(c).Grow(1).Grid().ColumnTracks(ui.Fixed(160), ui.Fr(1)).Children(func() {
+	for _, row := range app.rows {
+		ui.Text(c, row.name)
+		ui.Text(c, row.notes)
+	}
+})
+```
+
+A grid inside a scroll container, which does not scroll itself, is laid out
+as any child is: across the container it stretches to its width, and along
+the direction the container scrolls it is as long as its tracks.
 
 A grid builds all its children. For a grid of many items, built only as
 they show, use a [grid view](grid-view.md); for labels beside controls, a
