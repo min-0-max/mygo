@@ -841,6 +841,10 @@ func TestScrollRowReach(t *testing.T) {
 		{"centered", func(e *node) { e.AlignItems(Center) }, children, 130},
 		{"at the end", func(e *node) { e.AlignItems(End) }, children, 100},
 		{"padded", func(e *node) { e.AlignItems(Start).Padding(10) }, children, 180},
+		{"wrapped in reverse", func(e *node) { e.AlignItems(Start).WrapReverse() }, func(c *context) {
+			coreBox(c).Size(60, 70)
+			coreBox(c).Size(60, 70)
+		}, 140},
 		{"wrapped", func(e *node) { e.AlignItems(Start).Wrap() }, func(c *context) {
 			coreBox(c).Size(60, 70)
 			coreBox(c).Size(60, 70)
@@ -853,6 +857,164 @@ func TestScrollRowReach(t *testing.T) {
 		}, 200, 200)
 		if sc.contentH != tc.want {
 			t.Errorf("%s: it scrolls over %v, want %v", tc.name, sc.contentH, tc.want)
+		}
+	}
+}
+
+// A column that scrolls sideways is laid in its view, and scrolls by what is in it past that, as far as Chrome 159 does: what its children
+// hold, as well as they. The containers are 100×100, whose children want gives from the left of the view at the start of the scroll.
+func TestScrollColumnAcross(t *testing.T) {
+	square := NewBitmap(image.NewRGBA(image.Rect(0, 0, 70, 70)))
+	var items []*node
+	add := func(e *node) *node { items = append(items, e); return e }
+	box := func(c *context, w, h float32) *node {
+		e := add(coreBox(c))
+		if w > 0 {
+			e.Width(w)
+		}
+		if h > 0 {
+			e.Height(h)
+		}
+		return e
+	}
+	picture := func(c *context) *node { return add(coreImage(c, square)) }
+	nested := func(c *context, children func()) *node { return add(coreColumn(c)).Children(children) }
+	wide := func(c *context) { box(c, 150, 10) }
+	none := func(e *node) {}
+	rtl := func(e *node) { e.Direction(RightToLeft) }
+	for _, tc := range []struct {
+		name   string
+		style  func(e *node)
+		build  func(c *context)
+		want   [][3]float32 // x, width and height
+		scroll float64
+	}{
+		{"an image", none, func(c *context) { picture(c) }, [][3]float32{{0, 100, 100}}, 0},
+		{"a box 20 high", none, func(c *context) { box(c, 0, 20) }, [][3]float32{{0, 100, 20}}, 0},
+		{"an image 40 high", none, func(c *context) { picture(c).Height(40) }, [][3]float32{{0, 100, 40}}, 0},
+		{"an image at the start", none, func(c *context) { picture(c).AlignSelf(Start) }, [][3]float32{{0, 70, 70}}, 0},
+		{"an image and a wider box", none, func(c *context) { picture(c); box(c, 150, 10).Shrink(0); box(c, 0, 10) },
+			[][3]float32{{0, 100, 100}, {0, 150, 10}, {0, 100, 0}}, 50},
+		{"half as wide", none, func(c *context) { box(c, 0, 10).WidthPercent(50); wide(c) }, [][3]float32{{0, 50, 10}, {0, 150, 10}}, 50},
+		{"wide, margins", none, func(c *context) { box(c, 150, 10).MarginX(5) }, [][3]float32{{5, 150, 10}}, 60},
+		{"wide, padded", func(e *node) { e.Padding(10) }, wide, [][3]float32{{10, 150, 10}}, 70},
+		{"wide, centered", none, func(c *context) { box(c, 150, 10).AlignSelf(Center) }, [][3]float32{{-25, 150, 10}}, 25},
+		{"wide, at the end", none, func(c *context) { box(c, 150, 10).AlignSelf(End) }, [][3]float32{{-50, 150, 10}}, 0},
+		{"moved", none, func(c *context) { box(c, 0, 10).Left(30) }, [][3]float32{{30, 100, 10}}, 30},
+		{"wrapping", func(e *node) { e.Wrap().AlignContent(Start) }, func(c *context) { box(c, 70, 60); box(c, 70, 60) },
+			[][3]float32{{0, 70, 60}, {70, 70, 60}}, 40},
+		{"wrapping in reverse", func(e *node) { e.WrapReverse().AlignContent(Start) }, func(c *context) { box(c, 70, 60); box(c, 70, 60) },
+			[][3]float32{{30, 70, 60}, {-40, 70, 60}}, 40},
+
+		{"a wide box in a box", none, func(c *context) { nested(c, func() { wide(c) }) }, [][3]float32{{0, 100, 10}, {0, 150, 10}}, 50},
+		{"a wide box in a box, padded", func(e *node) { e.Padding(10) }, func(c *context) { nested(c, func() { wide(c) }) },
+			[][3]float32{{10, 80, 10}, {10, 150, 10}}, 60},
+		{"a wide box in a box, bordered", func(e *node) { e.BorderWidth(3).Padding(2) }, func(c *context) { nested(c, func() { wide(c) }) },
+			[][3]float32{{5, 90, 10}, {5, 150, 10}}, 58},
+		{"a wide box in a padded box", none, func(c *context) { nested(c, func() { wide(c) }).Padding(10) },
+			[][3]float32{{0, 100, 30}, {10, 150, 10}}, 60},
+		{"a wide box with margins in a box", none, func(c *context) { nested(c, func() { box(c, 150, 10).MarginX(5) }) },
+			[][3]float32{{0, 100, 10}, {5, 150, 10}}, 55},
+		{"a wide box in a box, clipped", none, func(c *context) { nested(c, func() { wide(c) }).Clip() },
+			[][3]float32{{0, 100, 10}, {0, 150, 10}}, 0},
+		{"a wide box in a box at the start", none, func(c *context) { nested(c, func() { wide(c) }).AlignSelf(Start) },
+			[][3]float32{{0, 150, 10}, {0, 150, 10}}, 50},
+		{"a row of boxes", none, func(c *context) { nested(c, func() { box(c, 80, 10).Shrink(0); box(c, 80, 10).Shrink(0) }).Row() },
+			[][3]float32{{0, 100, 10}, {0, 80, 10}, {80, 80, 10}}, 60},
+		{"a grid", none, func(c *context) {
+			add(coreGrid(c)).ColumnTracks(Fixed(50), Fixed(50), Fixed(50)).Gap(4).Children(func() { box(c, 0, 10); box(c, 0, 10); box(c, 0, 10) })
+		}, [][3]float32{{0, 100, 10}, {0, 50, 10}, {54, 50, 10}, {108, 50, 10}}, 58},
+
+		{"an image, right to left", rtl, func(c *context) { picture(c) }, [][3]float32{{0, 100, 100}}, 0},
+		{"wide, right to left", rtl, func(c *context) { wide(c); box(c, 20, 10); box(c, 0, 10) },
+			[][3]float32{{-50, 150, 10}, {80, 20, 10}, {0, 100, 10}}, 50},
+		{"wide, margins, right to left", rtl, func(c *context) { box(c, 150, 10).Margin(0, 5, 0, 7) }, [][3]float32{{-55, 150, 10}}, 62},
+		{"wide, centered, right to left", rtl, func(c *context) { box(c, 150, 10).AlignSelf(Center) }, [][3]float32{{-25, 150, 10}}, 25},
+		{"a wide box in a box, right to left", rtl, func(c *context) { nested(c, func() { wide(c) }); box(c, 0, 10) },
+			[][3]float32{{0, 100, 10}, {-50, 150, 10}, {0, 100, 10}}, 50},
+		{"a wide box in a box, padded, right to left", func(e *node) { rtl(e); e.Padding(10) }, func(c *context) { nested(c, func() { wide(c) }) },
+			[][3]float32{{10, 80, 10}, {-60, 150, 10}}, 60},
+		{"a wide box in a box, bordered, right to left", func(e *node) { rtl(e); e.BorderWidth(3).Padding(2) },
+			func(c *context) { nested(c, func() { wide(c) }) }, [][3]float32{{5, 90, 10}, {-55, 150, 10}}, 58},
+		{"wrapping, right to left", func(e *node) { rtl(e); e.Wrap().AlignContent(Start) }, func(c *context) { box(c, 70, 60); box(c, 70, 60) },
+			[][3]float32{{30, 70, 60}, {-40, 70, 60}}, 40},
+	} {
+		var s ScrollState
+		tt := coreNewTester(func(c *context) {
+			items = items[:0]
+			coreRow(c).Size(300, 300).AlignItems(Start).Children(func() {
+				e := coreScrollBoth(c).Size(100, 100).TrackScroll(&s)
+				tc.style(e)
+				e.Children(func() { tc.build(c) })
+			})
+		}, 400, 400)
+		tt.Frame()
+		if !nearChrome(float32(s.MaxX), float32(tc.scroll)) {
+			t.Errorf("%s: it scrolls by %v, want %v", tc.name, s.MaxX, tc.scroll)
+		}
+		if len(items) != len(tc.want) {
+			t.Fatalf("%s: %d items, want %d", tc.name, len(items), len(tc.want))
+		}
+		for i, e := range items {
+			if got := [3]float32{e.x, e.w, e.h}; !nearChrome(got[0], tc.want[i][0]) || !nearChrome(got[1], tc.want[i][1]) || !nearChrome(got[2], tc.want[i][2]) {
+				t.Errorf("%s: item %d is %v, want %v", tc.name, i, got, tc.want[i])
+			}
+		}
+	}
+}
+
+// Text wraps in the view of a column that scrolls sideways, and with NoWrap keeps its lines, which it scrolls over, as in Chrome 159.
+func TestScrollColumnText(t *testing.T) {
+	const words = "mm mm mm mm"
+	for _, tc := range []struct {
+		name  string
+		text  string
+		style func(e *node)
+		rtl   bool
+		lines float32
+		whole bool // scrolls over the whole of its longest line
+		own   bool // as wide as that line
+	}{
+		{name: "wrapping", text: words, lines: 2},
+		{name: "wrapping at the start", text: words, style: func(e *node) { e.AlignSelf(Start) }, lines: 2},
+		{name: "not wrapping", text: words, style: func(e *node) { e.NoWrap() }, lines: 1, whole: true},
+		{name: "not wrapping, at the start", text: words, style: func(e *node) { e.NoWrap().AlignSelf(Start) }, lines: 1, whole: true, own: true},
+		{name: "not wrapping, two lines", text: words + "\nm", style: func(e *node) { e.NoWrap() }, lines: 2, whole: true},
+		{name: "not wrapping, to the right", text: words, style: func(e *node) { e.NoWrap().TextAlign(End) }, lines: 1, whole: true},
+		{name: "not wrapping, centered", text: words, style: func(e *node) { e.NoWrap().TextAlign(Center) }, lines: 1, whole: true},
+		{name: "not wrapping, right to left", text: words, style: func(e *node) { e.NoWrap() }, rtl: true, lines: 1, whole: true},
+	} {
+		var s ScrollState
+		var el, alone *node
+		tt := coreNewTester(func(c *context) {
+			coreColumn(c).Size(300, 300).FontSize(20).FixedLineHeight(24).AlignItems(Start).Children(func() {
+				alone = coreText(c, words)
+				e := coreScrollBoth(c).Size(100, 100).TrackScroll(&s)
+				if tc.rtl {
+					e.Direction(RightToLeft)
+				}
+				e.Children(func() {
+					el = coreText(c, tc.text)
+					if tc.style != nil {
+						tc.style(el)
+					}
+				})
+			})
+		}, 400, 400)
+		tt.Frame()
+		whole, view := alone.w, float32(100)
+		width, scroll := view, float32(0)
+		if tc.own {
+			width = whole
+		}
+		if tc.whole {
+			scroll = whole - view
+		}
+		if whole < view+10 {
+			t.Fatalf("the text is %v wide, want it wider than %v", whole, view)
+		}
+		if !nearChrome(el.w, width) || !nearChrome(el.h, 24*tc.lines) || !nearChrome(float32(s.MaxX), scroll) {
+			t.Errorf("%s: %v×%v scrolling by %v, want %v×%v by %v", tc.name, el.w, el.h, s.MaxX, width, 24*tc.lines, scroll)
 		}
 	}
 }

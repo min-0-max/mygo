@@ -1340,7 +1340,7 @@ func (g *gallery) styling(c *ui.Context) {
 		})
 		card(c, "Scrolling both ways", func() {
 			ui.ScrollBoth(c).Height(150).Radius(6).Border(1, t.Border).Children(func() {
-				ui.Grid(c).ColumnTracks(repeat(ui.Fixed(56), 16)...).Gap(4).Padding(6).Children(func() {
+				ui.Grid(c).AlignSelf(ui.Start).ColumnTracks(repeat(ui.Fixed(56), 16)...).Gap(4).Padding(6).Children(func() {
 					for i := range 16 * 12 {
 						ui.Box(c).Height(28).Radius(4).Background(t.Accent.Alpha(0.08 + 0.6*float32(i%16)/16*float32(i/16)/12)).Center().Children(func() {
 							ui.Textf(c, "%c%d", 'A'+i%16, i/16+1).FontSize(11)

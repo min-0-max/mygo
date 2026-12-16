@@ -29,9 +29,11 @@ collection, use a [list](list.md), which builds only those in view.
 The children are laid out in the size of the container, as the items of a
 CSS flex container that scrolls: they grow into the room they leave, and
 shrink to their minimum sizes before the container scrolls past what is
-left over. A `Row` that scrolls down stretches and aligns them in its
-height the same way. `Width` and `Height` are no minimum: a child with one shrinks to
-its content, and one that clips or scrolls itself, as a list, to nothing.
+left over. Across, they stretch and align in its size the same way: the
+height of a `Row` that scrolls down, and the width of a `ScrollBoth`, whose
+texts wrap in view and whose images are as wide as it. `Width` and
+`Height` are no minimum: a child with one shrinks to its content, and one
+that clips or scrolls itself, as a list, to nothing.
 `Shrink(0)` keeps the size of such a child, and `MinWidth` and `MinHeight`
 say how far one shrinks, as a tab whose title is cut short:
 
@@ -42,6 +44,16 @@ ui.ScrollHorizontal(c).Children(func() {
 			ui.Text(c, tab.Title).SingleLine()
 		})
 	}
+})
+```
+
+What does not fit scrolls: a child with a `Width`, the columns of a grid, or
+a text that doesn't wrap. `NoWrap` keeps the lines of code as long as they
+are:
+
+```go
+ui.ScrollBoth(c).Grow(1).Children(func() {
+	ui.Text(c, app.source).Font("monospace").NoWrap()
 })
 ```
 

@@ -731,10 +731,10 @@ func computeBox(e *node, w, h float32) {
 	laidW, laidH := float32(-1), float32(-1)
 	for {
 		lw, lh := max(cw-e.gutter.v, 0), max(ch-e.gutter.h, 0)
-		if e.flags&flagScrollX != 0 && !(e.row && e.scrollsMain()) {
+		if e.grid && e.flags&flagScrollX != 0 {
 			lw = inf
 		}
-		if e.flags&flagScrollY != 0 && e.grid {
+		if e.grid && e.flags&flagScrollY != 0 {
 			lh = inf
 		}
 		if lw != laidW || lh != laidH {
@@ -742,6 +742,9 @@ func computeBox(e *node, w, h float32) {
 			// leaves it less room.
 			uw, uh = boxLayout(e, lw, lh, true)
 			laidW, laidH = lw, lh
+			if e.flags&flagScrollX != 0 {
+				uw = e.scrollOver(uw)
+			}
 		}
 		if bar <= 0 {
 			break
@@ -763,9 +766,9 @@ func computeBox(e *node, w, h float32) {
 		e.gutter = g
 	}
 	vw, vh := max(cw-e.gutter.v, 0), max(ch-e.gutter.h, 0)
-	if e.flags&flagScrollX != 0 && uw < vw && e.rtl() && !(e.row && e.scrollsMain()) {
+	if e.grid && e.flags&flagScrollX != 0 && uw < vw && e.rtl() {
 		// Laid out from the right of what the content takes, which goes
-		// at the right of the container. A row is laid in the view.
+		// at the right of the container.
 		for c := e.first; c != nil; c = c.next {
 			if c.flags&flagAbsolute == 0 {
 				c.x += vw - uw
@@ -791,6 +794,56 @@ func computeBox(e *node, w, h float32) {
 		e.keepBar()
 	}
 	layoutAbsolute(e)
+}
+
+// scrollOver returns how wide the content of e, laid out uw wide, is for it to scroll sideways over all that shows past its children too,
+// as what is in them where they are narrower, as CSS's scrollable overflow. Where e starts at its right (fromRight) that is on the left,
+// and the children move right to leave it room.
+func (e *node) scrollOver(uw float32) float32 {
+	left, right := e.border[3], uw+e.padX()-e.border[1]
+	start, end := left, right
+	for c := e.first; c != nil; c = c.next {
+		if c.flags&flagAbsolute == 0 && !c.hidden {
+			l, r := c.spreadX()
+			left, right = min(left, c.x+l), max(right, c.x+r)
+		}
+	}
+	if !e.fromRight() {
+		return uw + right - end
+	}
+	if left < start {
+		for c := e.first; c != nil; c = c.next {
+			if c.flags&flagAbsolute == 0 {
+				c.x += start - left
+			}
+		}
+	}
+	return uw + start - left
+}
+
+// spreadX returns where what shows of e starts and ends across, from the left of its box: its box, and what is in it past that, unless it
+// clips.
+func (e *node) spreadX() (left, right float32) {
+	right = e.w
+	if e.scrolls() || e.flags&flagClipX != 0 {
+		return left, right
+	}
+	if e.kind == kindText {
+		if e.tl != nil {
+			for i := range e.tl.Lines {
+				ln := &e.tl.Lines[i]
+				left, right = min(left, e.contentX()+ln.X), max(right, e.contentX()+ln.X+ln.Width)
+			}
+		}
+		return left, right
+	}
+	for c := e.first; c != nil; c = c.next {
+		if c.flags&flagAbsolute == 0 && !c.hidden {
+			l, r := c.spreadX()
+			left, right = min(left, c.x+l), max(right, c.x+r)
+		}
+	}
+	return left, right
 }
 
 type flexItem struct {
@@ -1143,7 +1196,7 @@ func flexLayout(e *node, cw, ch float32, commit bool) (usedW, usedH float32) {
 		cs, ce = ce, cs
 	}
 	crossPos := crossStart
-	var down float32 // how far down the items of a row go
+	var reach float32 // how far across the items go
 	for _, ln := range lines {
 		its := items[ln.start:ln.end]
 		free := max(contentMain-ln.main, 0)
@@ -1192,12 +1245,12 @@ func flexLayout(e *node, cw, ch float32, commit bool) (usedW, usedH float32) {
 				}
 			}
 			crossOff += crossPos + c.m(cs)
+			reach = max(reach, crossOff+it.cross+c.m(ce))
 			if flipCross {
 				crossOff = contentCross - crossOff - it.cross
 			}
 			c.autoH = takesHeight(e, c, ch, align)
 			if row {
-				down = max(down, crossOff+it.cross+c.m(2))
 				c.x = e.contentX() + mainOff
 				c.y = e.contentY() + crossOff
 				if !it.laidOut {
@@ -1215,9 +1268,25 @@ func flexLayout(e *node, cw, ch float32, commit bool) (usedW, usedH float32) {
 		}
 		crossPos += ln.cross + crossGap + crossBetween
 	}
-	if row && e.flags&flagScrollY != 0 {
-		// Laid in its view, it scrolls as far as they go past it.
-		usedH = max(usedH, down)
+	if row && e.flags&flagScrollY != 0 || !row && e.flags&flagScrollX != 0 {
+		// Laid in its view, it scrolls as far as they go past it. Those
+		// placed from the end go from the end of all it scrolls over.
+		over := float32(0)
+		if flipCross {
+			over = max(reach-contentCross, 0)
+		}
+		if row {
+			usedH = max(usedH, reach)
+		} else {
+			usedW = max(usedW, reach)
+		}
+		for i := range items {
+			if c := items[i].e; row {
+				c.y += over
+			} else {
+				c.x += over
+			}
+		}
 	}
 	return usedW, usedH
 }

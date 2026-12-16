@@ -239,15 +239,25 @@ func (e *node) maxScroll() (x, y float64) {
 
 // fromRight reports whether the content of the scroll container starts at
 // its right, which its horizontal offset counts from, as Flutter's do
-// (CSS's go negative instead): right to left, or where a row is reversed.
+// (CSS's go negative instead): right to left, or where a row is reversed
+// or a column wraps in reverse.
 func (e *node) fromRight() bool {
-	return e.flags&flagScrollX != 0 && e.rtl() != (e.row && !e.grid && e.reverse)
+	back := e.wrapReverse
+	if e.row {
+		back = e.reverse
+	}
+	return e.flags&flagScrollX != 0 && e.rtl() != (back && !e.grid)
 }
 
 // fromBottom reports whether the content starts at the bottom, which its
-// vertical offset counts from: that of a reversed column.
+// vertical offset counts from: that of a reversed column, or of a row
+// wrapping in reverse.
 func (e *node) fromBottom() bool {
-	return e.reverse && !e.row && e.kind == kindBox && e.list == nil && e.scrollsMain()
+	back := e.reverse
+	if e.row {
+		back = e.wrapReverse
+	}
+	return back && !e.grid && e.flags&flagScrollY != 0 && e.kind == kindBox && e.list == nil
 }
 
 // scrollTop returns how far the scroll container moves its content up.

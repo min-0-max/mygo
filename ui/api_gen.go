@@ -2191,7 +2191,8 @@ func Scroll(c *Context) Element {
 
 // ScrollBoth creates a container that scrolls its children both ways, as
 // a canvas, a wide table or code does. Give it a size, or Grow it within
-// its parent.
+// its parent. Its children stretch to its width, where texts wrap: NoWrap
+// keeps the long lines of code, which it scrolls over.
 func ScrollBoth(c *Context) Element {
 	_ctx := c.build()
 	if _ctx == nil {

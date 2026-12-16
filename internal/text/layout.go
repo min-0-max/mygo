@@ -941,8 +941,15 @@ func realign(n, l *Layout) int {
 // alignedAt returns how far right of its box's left line i of l is, laid
 // out with p in a box as wide as box, as layout aligns it.
 func alignedAt(l *Layout, i int, p Params, box float32) float32 {
-	line := &l.Lines[i]
-	lo, hi := float32(0), box
+	lo, hi := lineRoom(&l.Lines[i], i, p, box)
+	return lineAt(&l.Lines[i], p, lo, hi)
+}
+
+// lineRoom returns the left and right of the room line, the i-th of a
+// layout with p, has in a box as wide as box: all of it, but for the
+// first line's indent.
+func lineRoom(line *Line, i int, p Params, box float32) (lo, hi float32) {
+	hi = box
 	if indent := max(p.Indent, 0); i == 0 {
 		if line.RTL {
 			hi -= indent
@@ -950,6 +957,15 @@ func alignedAt(l *Layout, i int, p Params, box float32) float32 {
 			lo += indent
 		}
 	}
+	return lo, hi
+}
+
+// lineAt returns where the alignment of p puts the left of line between lo
+// and hi. A line too long for the room starts where its text does, the
+// right in an interface or a paragraph right to left, and goes past the
+// other side whatever the alignment, as in CSS (css-text §7.1): a box that
+// scrolls across reaches all of it.
+func lineAt(line *Line, p Params, lo, hi float32) float32 {
 	align := p.Align
 	if line.RTL {
 		switch align {
@@ -957,6 +973,12 @@ func alignedAt(l *Layout, i int, p Params, box float32) float32 {
 			align = End
 		case End:
 			align = Start
+		}
+	}
+	if line.Width > hi-lo {
+		align = Left
+		if line.RTL || p.RTL {
+			align = Right
 		}
 	}
 	switch align {
@@ -1204,40 +1226,16 @@ func (s *System) layout(p Params) *cached {
 	justify, justified := p.Justify && p.Width > 0 && !p.NoWrap && s.justify != nil, false
 	for i := range l.Lines {
 		line := &l.Lines[i]
-		lo, hi := float32(0), box
-		if i == 0 {
-			if line.RTL {
-				hi -= indent
-			} else {
-				lo += indent
-			}
-		}
-		align := p.Align
-		if line.RTL {
-			switch align {
-			case Start:
-				align = End
-			case End:
-				align = Start
-			}
-		}
-		var dx float32
+		lo, hi := lineRoom(line, i, p, box)
+		dx := lineAt(line, p, lo, hi)
 		// The last line of a paragraph, and a line an ellipsis ends, keep
 		// the alignment.
 		last := line.End == len(runes) || runes[line.End] == '\n' || l.Truncated && i == len(l.Lines)-1
 		if justify && !last {
 			if left, ok := s.justify(line, runes, hi-lo); ok {
 				// Its words fill the room, whatever its whitespace's end.
-				align, lo, justified = Left, lo-left, true
+				dx, justified = lo-left, true
 			}
-		}
-		switch align {
-		case Center:
-			dx = lo + (hi-lo-line.Width)/2
-		case End, Right:
-			dx = hi - line.Width
-		default:
-			dx = lo
 		}
 		if dx != 0 {
 			line.X += dx
