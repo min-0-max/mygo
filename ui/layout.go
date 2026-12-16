@@ -37,9 +37,6 @@ func (e *node) marginY() float32 { return e.m(0) + e.m(2) }
 // container that scrolls, they are laid in its view: they grow into the room they leave and shrink to their minimums as they overflow it,
 // and it scrolls by what is still past it.
 func (e *node) scrollsMain() bool {
-	if e.grid {
-		return false
-	}
 	if e.row {
 		return e.flags&flagScrollX != 0
 	}
@@ -731,12 +728,6 @@ func computeBox(e *node, w, h float32) {
 	laidW, laidH := float32(-1), float32(-1)
 	for {
 		lw, lh := max(cw-e.gutter.v, 0), max(ch-e.gutter.h, 0)
-		if e.grid && e.flags&flagScrollX != 0 {
-			lw = inf
-		}
-		if e.grid && e.flags&flagScrollY != 0 {
-			lh = inf
-		}
 		if lw != laidW || lh != laidH {
 			// A bar across a direction the content does not scroll in
 			// leaves it less room.
@@ -766,15 +757,6 @@ func computeBox(e *node, w, h float32) {
 		e.gutter = g
 	}
 	vw, vh := max(cw-e.gutter.v, 0), max(ch-e.gutter.h, 0)
-	if e.grid && e.flags&flagScrollX != 0 && uw < vw && e.rtl() {
-		// Laid out from the right of what the content takes, which goes
-		// at the right of the container.
-		for c := e.first; c != nil; c = c.next {
-			if c.flags&flagAbsolute == 0 {
-				c.x += vw - uw
-			}
-		}
-	}
 	if e.gutter.v > 0 && e.rtl() {
 		// Right of the vertical bar, on the left.
 		for c := e.first; c != nil; c = c.next {
