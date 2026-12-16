@@ -1032,7 +1032,7 @@ func (g *gallery) list(c *ui.Context) {
 			ui.Text(c, label).Grow(1)
 			ui.Textf(c, "%d²  =  %d", n, n*n).Font("monospace").FontSize(12)
 		})
-	}).Height(420).Border(1, t.Border).Radius(8).Padding(4)
+	}).Height(420).Shrink(0).Border(1, t.Border).Radius(8).Padding(4)
 	if list.Changed() {
 		g.picked = rows[at]
 	}
@@ -1448,7 +1448,7 @@ func (g *gallery) glassPage(c *ui.Context) {
 		style = glass.Clear
 	}
 	tiles := []ui.Color{ui.Hex("#ef4444"), ui.Hex("#f59e0b"), ui.Hex("#10b981"), ui.Hex("#06b6d4"), ui.Hex("#6366f1"), ui.Hex("#ec4899")}
-	area := ui.Box(c).Height(420).Radius(12).Clip().Border(1, t.Border)
+	area := ui.Box(c).Height(420).Shrink(0).Radius(12).Clip().Border(1, t.Border)
 	area.Children(func() {
 		// What shows through: photos and text, which start below the
 		// toolbar, 64 DIPs down, and scroll under it, with the scroll bar
