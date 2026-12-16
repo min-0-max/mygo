@@ -693,6 +693,9 @@ type state struct {
 	// container's horizontal offset counts from the right, and its
 	// vertical scroll bar is on the left.
 	rtl bool
+	// fromRight and fromBottom tell that the content of a scroll container
+	// starts there, which its offsets count from.
+	fromRight, fromBottom bool
 	// placed is where AttachTo put the element in the last frame
 	// (AttachedAnchors), asked where it was asked to.
 	placed, asked attachment

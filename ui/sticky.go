@@ -65,7 +65,7 @@ func (e *node) stickyShift(x, y float32, at func(*node) (float32, float32)) (dx,
 	}
 	if p.scrolls() {
 		cx -= float32(p.scrollLeft())
-		cy -= float32(p.st.scrollY)
+		cy -= float32(p.scrollTop())
 		cw = max(cw, float32(p.contentW)-p.padX())
 		ch = max(ch, float32(p.contentH)-p.padY())
 	}

@@ -671,7 +671,8 @@ func (t *Tester) targetCenter(s string, button int) (float32, float32, error) {
 			lx, ly := st.local(cx, cy)
 			lx, ly = lx+st.x, ly+st.y
 			g := containerBars(Rect{st.x, st.y, st.w, st.h}, st.barInset, st.gutter, float32(st.contentW), float32(st.contentH),
-				float32(st.scrollX), float32(st.scrollY), st.flags, st.barWidth, st.rtl)
+				float32(st.scrollX), float32(st.scrollY), st.flags, st.barWidth, st.rtl).
+				from(st.rtl, st.fromRight, st.fromBottom)
 			if g.vertical && g.vTrack.Contains(lx, ly) || g.horizontal && g.hTrack.Contains(lx, ly) {
 				return 0, 0, fmt.Errorf("ui: %q is covered by a scroll bar", s)
 			}

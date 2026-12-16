@@ -319,15 +319,12 @@ func (rt *engine) pointerMove(x, y float32) {
 		ly += s.y
 		if d.horizontal {
 			if travel := g.hTrack.W - 4 - g.h.W; travel > 0 {
-				moved := lx - d.start
-				if s.rtl {
-					// The offset counts from the right.
-					moved = -moved
-				}
+				moved, _ := s.fromStart(lx-d.start, 0)
 				s.scrollTo(dragTo(d.from, moved, travel, d.contentW-float64(s.w), s.contentW-float64(s.w)), s.scrollY)
 			}
 		} else if travel := g.vTrack.H - 4 - g.v.H; travel > 0 {
-			s.scrollTo(s.scrollX, dragTo(d.from, ly-d.start, travel, d.contentH-float64(s.h), s.contentH-float64(s.h)))
+			_, moved := s.fromStart(0, ly-d.start)
+			s.scrollTo(s.scrollX, dragTo(d.from, moved, travel, d.contentH-float64(s.h), s.contentH-float64(s.h)))
 		}
 		rt.pointerX, rt.pointerY = x, y
 		rt.requestFrame()
@@ -767,8 +764,8 @@ func (rt *engine) scroll(dx, dy float32, mods Modifiers, precise, momentum bool)
 			continue
 		}
 		sx, sy := s.vector(rt.pointerX, rt.pointerY, dx, dy)
-		if sideways && s.rtl {
-			sx = -sx
+		if sideways {
+			sx, _ = s.fromStart(sx, 0)
 		}
 		if !precise {
 			// A notch goes to the next place of a container that snaps.
@@ -828,16 +825,33 @@ func dragTo(from float64, moved, travel float32, reach, now float64) float64 {
 // content's size as the drag started.
 func (d *scrollDrag) bars(width float32) scrollGeometry {
 	s := d.st
-	return containerBars(Rect{s.x, s.y, s.w, s.h}, s.barInset, s.gutter, float32(d.contentW), float32(d.contentH), float32(s.scrollX), float32(s.scrollY), s.flags, width, s.rtl)
+	return containerBars(Rect{s.x, s.y, s.w, s.h}, s.barInset, s.gutter, float32(d.contentW), float32(d.contentH), float32(s.scrollX), float32(s.scrollY), s.flags, width, s.rtl).
+		from(s.rtl, s.fromRight, s.fromBottom)
+}
+
+// fromStart returns a move of the view by dx to the right and dy down as a
+// change of the offsets of container s, which count from where its content
+// starts, and such a change as a move of the view.
+func (s *state) fromStart(dx, dy float32) (float32, float32) {
+	if s.fromRight {
+		dx = -dx
+	}
+	if s.fromBottom {
+		dy = -dy
+	}
+	return dx, dy
+}
+
+func (s *state) fromStart64(dx, dy float64) (float64, float64) {
+	x, y := s.fromStart(1, 1)
+	return dx * float64(x), dy * float64(y)
 }
 
 // scrollBy scrolls a container by dx, dy within its content, and reports
 // whether it moved. dx moves the content's view to the right, which,
-// right to left, is back toward its start.
+// right to left, is back toward its start, and dy moves it down.
 func scrollBy(s *state, dx, dy float32) bool {
-	if s.rtl {
-		dx = -dx
-	}
+	dx, dy = s.fromStart(dx, dy)
 	x, y := s.scrollX, s.scrollY
 	if dy != 0 && s.flags&flagScrollY != 0 {
 		y = max(0, min(y+float64(dy), s.contentH-float64(s.h)))
@@ -1942,11 +1956,14 @@ func (rt *engine) scrollbarPress(chain []uint64, x, y float32) bool {
 		lx, ly := s.local(x, y)
 		lx += s.x
 		ly += s.y
-		g := containerBars(Rect{s.x, s.y, s.w, s.h}, s.barInset, s.gutter, float32(s.contentW), float32(s.contentH), float32(s.scrollX), float32(s.scrollY), s.flags, s.barWidth, s.rtl)
+		g := containerBars(Rect{s.x, s.y, s.w, s.h}, s.barInset, s.gutter, float32(s.contentW), float32(s.contentH), float32(s.scrollX), float32(s.scrollY), s.flags, s.barWidth, s.rtl).
+			from(s.rtl, s.fromRight, s.fromBottom)
 		d := &rt.scrollDrag
 		w, h := float64(s.w), float64(s.h)
 		s.wheel = nil
 		s.haltSnap()
+		// A page toward the end, as scrollBy takes it.
+		pageX, pageY := s.fromStart(float32(w*0.9), float32(h*0.9))
 		switch {
 		case g.vertical && g.vTrack.Contains(lx, ly):
 			switch {
@@ -1959,21 +1976,17 @@ func (rt *engine) scrollbarPress(chain []uint64, x, y float32) bool {
 					s.track.glide = nil
 				}
 				d.contentW, d.contentH = s.contentW, s.contentH
-			case ly < g.v.Y:
-				if _, took := rt.snapNotch(s, 0, float32(-h*0.9)); !took {
+			case (ly < g.v.Y) != s.fromBottom:
+				// Toward the start.
+				if _, took := rt.snapNotch(s, 0, -pageY); !took {
 					s.scrollTo(s.scrollX, max(0, s.scrollY-h*0.9))
 				}
 			default:
-				if _, took := rt.snapNotch(s, 0, float32(h*0.9)); !took {
+				if _, took := rt.snapNotch(s, 0, pageY); !took {
 					s.scrollTo(s.scrollX, min(s.contentH-h, s.scrollY+h*0.9))
 				}
 			}
 		case g.horizontal && g.hTrack.Contains(lx, ly):
-			// A page toward the end, as scrollBy takes it.
-			page := float32(w * 0.9)
-			if s.rtl {
-				page = -page
-			}
 			switch {
 			case g.h.W <= 0:
 			case lx >= g.h.X && lx < g.h.X+g.h.W:
@@ -1982,13 +1995,13 @@ func (rt *engine) scrollbarPress(chain []uint64, x, y float32) bool {
 					s.track.glide = nil
 				}
 				d.contentW, d.contentH = s.contentW, s.contentH
-			case (lx < g.h.X) != s.rtl:
+			case (lx < g.h.X) != s.fromRight:
 				// Toward the start.
-				if _, took := rt.snapNotch(s, -page, 0); !took {
+				if _, took := rt.snapNotch(s, -pageX, 0); !took {
 					s.scrollTo(max(0, s.scrollX-w*0.9), s.scrollY)
 				}
 			default:
-				if _, took := rt.snapNotch(s, page, 0); !took {
+				if _, took := rt.snapNotch(s, pageX, 0); !took {
 					s.scrollTo(min(s.contentW-w, s.scrollX+w*0.9), s.scrollY)
 				}
 			}

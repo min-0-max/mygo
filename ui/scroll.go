@@ -7,7 +7,9 @@ type ScrollState struct {
 
 	// X and Y are how far the content is scrolled left and up, in DIPs:
 	// right to left (Direction), X is how far it is scrolled right, from
-	// its start at the right. Set them to scroll: the container keeps them
+	// its start at the right, as in a row laid out in reverse (Reverse),
+	// and Y in a reversed column how far down, from its start at the
+	// bottom. Set them to scroll: the container keeps them
 	// within its content, so that 0 shows the start and math.MaxFloat32
 	// the end.
 	X, Y float32
@@ -235,11 +237,32 @@ func (e *node) maxScroll() (x, y float64) {
 	return x, y
 }
 
+// fromRight reports whether the content of the scroll container starts at
+// its right, which its horizontal offset counts from, as Flutter's do
+// (CSS's go negative instead): right to left, or where a row is reversed.
+func (e *node) fromRight() bool {
+	return e.flags&flagScrollX != 0 && e.rtl() != (e.row && !e.grid && e.reverse)
+}
+
+// fromBottom reports whether the content starts at the bottom, which its
+// vertical offset counts from: that of a reversed column.
+func (e *node) fromBottom() bool {
+	return e.reverse && !e.row && e.kind == kindBox && e.list == nil && e.scrollsMain()
+}
+
+// scrollTop returns how far the scroll container moves its content up.
+func (e *node) scrollTop() float64 {
+	if e.fromBottom() {
+		_, my := e.maxScroll()
+		return my - e.st.scrollY
+	}
+	return e.st.scrollY
+}
+
 // scrollLeft returns how far the scroll container moves its content to
-// the left: its horizontal offset, which, right to left, counts from the
-// right, as Flutter's do (CSS's go negative instead).
+// the left.
 func (e *node) scrollLeft() float64 {
-	if e.flags&flagScrollX != 0 && e.rtl() {
+	if e.fromRight() {
 		mx, _ := e.maxScroll()
 		return mx - e.st.scrollX
 	}
@@ -250,7 +273,7 @@ func (e *node) scrollLeft() float64 {
 // (ScrollWith) moves to the left: right to left, both are laid out from
 // the right, which the offset counts from.
 func (e *node) followShift() float64 {
-	if e.rtl() {
+	if e.fromRight() {
 		return -e.st.scrollX
 	}
 	return e.st.scrollX
@@ -373,9 +396,9 @@ func reveal(e *node, o ScrollIntoViewOptions) {
 			// Where the box is in the content: a List placed its rows
 			// from scrollBase.
 			cx, cy := float64(x), float64(y)+p.scrollBase
-			rtl := p.flags&flagScrollX != 0 && p.rtl()
+			right := p.fromRight()
 			left := st.scrollX
-			if rtl {
+			if right {
 				left = mx - left
 			}
 			inline := o.Inline
@@ -392,15 +415,18 @@ func reveal(e *node, o ScrollIntoViewOptions) {
 			}
 			lx := max(0, min(inline.offset(left, cx, w, viewL, viewR), mx))
 			sx := lx
-			if rtl {
-				// Right to left, offsets count from the right.
+			if right {
 				sx = mx - sx
 			}
-			sy := max(0, min(o.Block.offset(st.scrollY, cy, h, p.border[0], viewB), my))
+			ty := max(0, min(o.Block.offset(p.scrollTop(), cy, h, p.border[0], viewB), my))
+			sy := ty
+			if p.fromBottom() {
+				sy = my - sy
+			}
 			if smooth {
 				// The containers around go to where it will be.
 				rt.glideScroll(st, sx, sy, *o.Animation, e.c.now)
-				x, y = float32(cx-lx)+p.x, float32(cy-sy)+p.y
+				x, y = float32(cx-lx)+p.x, float32(cy-ty)+p.y
 				continue
 			}
 			if sx != st.scrollX || sy != st.scrollY {
@@ -422,7 +448,7 @@ func reveal(e *node, o ScrollIntoViewOptions) {
 				st.noteReveal()
 			}
 			x = float32(cx - p.scrollLeft())
-			y = float32(cy - st.scrollY)
+			y = float32(cy - p.scrollTop())
 		}
 		x += p.x
 		y += p.y

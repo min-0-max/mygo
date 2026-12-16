@@ -1418,7 +1418,8 @@ func (p *Painter) scrollbars(e *node) {
 		x = rescale(x, e.contentW-float64(e.w), w-float64(e.w))
 		y = rescale(y, e.contentH-float64(e.h), h-float64(e.h))
 	}
-	g := containerBars(Rect{e.x, e.y, e.w, e.h}, e.barInset, e.gutter, float32(w), float32(h), float32(x), float32(y), e.flags, theme.scrollbarWidth(), e.rtl())
+	g := containerBars(Rect{e.x, e.y, e.w, e.h}, e.barInset, e.gutter, float32(w), float32(h), float32(x), float32(y), e.flags, theme.scrollbarWidth(), e.rtl()).
+		from(e.rtl(), e.fromRight(), e.fromBottom())
 	if e.gutter.classic() {
 		p.classicScrollbars(e, g, dragging, rt.scrollDrag.horizontal)
 		return
@@ -1445,6 +1446,20 @@ type scrollGeometry struct {
 	vertical, horizontal bool
 	// v and h are the thumbs, vTrack and hTrack the tracks they move on.
 	v, h, vTrack, hTrack Rect
+}
+
+// from returns the scroll bars g, laid for a container whose horizontal
+// offset counts from the right when rtl is set, for one whose offsets
+// count from the right and from the bottom as right and bottom say: the
+// thumbs as far from that end of their tracks.
+func (g scrollGeometry) from(rtl, right, bottom bool) scrollGeometry {
+	if g.horizontal && right != rtl {
+		g.h.X = 2*g.hTrack.X + g.hTrack.W - g.h.X - g.h.W
+	}
+	if g.vertical && bottom {
+		g.v.Y = 2*g.vTrack.Y + g.vTrack.H - g.v.Y - g.v.H
+	}
+	return g
 }
 
 // scrollBars returns the scroll bars of a container box scrolled by

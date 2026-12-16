@@ -176,7 +176,7 @@ func place(e *node, x, y float32) {
 			e.c.rt.animating = true
 		}
 		cx -= float32(e.scrollLeft())
-		cy -= float32(s.scrollY - e.scrollBase)
+		cy -= float32(e.scrollTop() - e.scrollBase)
 	}
 	for ch := e.first; ch != nil; ch = ch.next {
 		// A copy of an element leaving the flow stays where the flow was.
@@ -1005,9 +1005,31 @@ func flexLayout(e *node, cw, ch float32, commit bool) (usedW, usedH float32) {
 	contentMain := mainSize
 	if !finite(contentMain) {
 		contentMain = usedMain
-	} else if e.scrollsMain() {
-		// Reversed items go from the end of all it scrolls over.
-		contentMain = max(contentMain, usedMain)
+	}
+	// Lines longer than the container go past its end, or, centered or
+	// placed at the end, past its start too, as in CSS.
+	starts := func(ln flexLine) float32 {
+		if free := contentMain - ln.main; free < 0 && (e.justify == Center || e.justify == End) {
+			pos, _ := justifyOffsets(e.justify, free, 1)
+			return pos
+		}
+		return 0
+	}
+	viewMain := contentMain
+	if e.scrollsMain() {
+		// It scrolls as far as they go past the end: what is past the
+		// start stays out of reach. Reversed items go from the end of all
+		// it scrolls over.
+		var reach float32
+		for _, ln := range lines {
+			reach = max(reach, starts(ln)+ln.main)
+		}
+		if row {
+			usedW = reach
+		} else {
+			usedH = reach
+		}
+		viewMain = max(contentMain, reach)
 	}
 	contentCross := crossSize
 	if !finite(contentCross) {
@@ -1035,6 +1057,8 @@ func flexLayout(e *node, cw, ch float32, commit bool) (usedW, usedH float32) {
 		auto := float32(0)
 		if autos > 0 {
 			pos, between, auto = 0, 0, free/float32(autos)
+		} else if free == 0 {
+			pos = starts(ln)
 		}
 		for i := range its {
 			it := &its[i]
@@ -1048,7 +1072,7 @@ func flexLayout(e *node, cw, ch float32, commit bool) (usedW, usedH float32) {
 			}
 			mainOff := pos + startM
 			if flipMain {
-				mainOff = contentMain - mainOff - it.main
+				mainOff = viewMain - mainOff - it.main
 			}
 			var crossOff float32
 			free := ln.cross - it.cross - it.marginCr
@@ -1528,7 +1552,7 @@ func flowOrigin(e *node) (x, y float32) {
 		}
 		if p.scrolls() {
 			x -= float32(p.scrollLeft())
-			y -= float32(p.st.scrollY - p.scrollBase)
+			y -= float32(p.scrollTop() - p.scrollBase)
 		}
 	}
 	return x + e.x, y + e.y

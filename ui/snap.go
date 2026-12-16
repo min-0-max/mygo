@@ -255,7 +255,7 @@ func (sn *snapState) collect(e, d *node, x, y, mx, my float64) {
 		if ax := a & 0xf; ax != 0 && e.flags&flagScrollX != 0 {
 			start := float64(e.contentX())
 			lo, hi := x-start, x+float64(d.w)-start-sn.view[0]
-			if e.rtl() {
+			if e.fromRight() {
 				// The offset counts from the right, as does Start.
 				lo, hi = mx-hi, mx-lo
 			}
@@ -263,7 +263,11 @@ func (sn *snapState) collect(e, d *node, x, y, mx, my float64) {
 		}
 		if ay := a >> 4; ay != 0 && e.flags&flagScrollY != 0 {
 			start := float64(e.contentY())
-			sn.y = append(sn.y, snapAt(y-start, y+float64(d.h)-start-sn.view[1], ay, my, d.id))
+			lo, hi := y-start, y+float64(d.h)-start-sn.view[1]
+			if e.fromBottom() {
+				lo, hi = my-hi, my-lo
+			}
+			sn.y = append(sn.y, snapAt(lo, hi, ay, my, d.id))
 		}
 	}
 	if d.scrolls() || d.kind == kindText {
@@ -386,9 +390,7 @@ func (s *state) maxOffsets() (x, y float64) {
 }
 
 func (sn *snapState) notch(rt *engine, s *state, dx, dy float32) (moved, took bool) {
-	if s.rtl {
-		dx = -dx
-	}
+	dx, dy = s.fromStart(dx, dy)
 	mx, my := s.maxOffsets()
 	ox, oy := float64(dx), float64(dy)
 	if s.flags&flagScrollX == 0 {

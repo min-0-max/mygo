@@ -29,9 +29,9 @@ collection, use a [list](list.md), which builds only those in view.
 The children are laid out in the size of the container, as the items of a
 CSS flex container that scrolls: they grow into the room they leave, and
 shrink to their minimum sizes before the container scrolls past what is
-left over. `Shrink(0)` keeps the size of a child, as a box of a set height
-whose content is smaller or clipped, and `MinWidth` and `MinHeight` say how
-far one shrinks, as a tab whose title is cut short:
+left over. `Shrink(0)` keeps the size of a child, as a box of a set width
+whose content is smaller, or a clipped one, and `MinWidth` and `MinHeight`
+say how far one shrinks, as a tab whose title is cut short:
 
 ```go
 ui.ScrollHorizontal(c).Children(func() {
@@ -47,6 +47,10 @@ Laid out [right to left](right-to-left.md), a container scrolling sideways
 shows the start of its content, at the right, first, and `ScrollState.X`
 counts from there: 0 is the start and `MaxX` the end, as Flutter's offsets
 are.
+
+So does a container whose children are laid out in the other direction
+(`Reverse`): a reversed `Scroll` shows its first child at the bottom first,
+as a chat its last message, and `ScrollState.Y` counts up from there.
 
 ## Keeping the offset
 

@@ -1436,7 +1436,7 @@ func (rt *engine) commitElement(e *node, clip Rect, hidden bool) {
 		s.parent = 0
 	}
 	s.flags = e.flags
-	s.rtl = e.rtl()
+	s.rtl, s.fromRight, s.fromBottom = e.rtl(), e.fromRight(), e.fromBottom()
 	s.anchor = 0
 	if e.popover != nil {
 		s.anchor = e.popover.id
@@ -1675,7 +1675,8 @@ func (rt *engine) overScrollbar(id uint64) bool {
 	x, y := s.local(rt.pointerX, rt.pointerY)
 	x += s.x
 	y += s.y
-	g := containerBars(Rect{s.x, s.y, s.w, s.h}, s.barInset, s.gutter, float32(s.contentW), float32(s.contentH), float32(s.scrollX), float32(s.scrollY), s.flags, s.barWidth, s.rtl)
+	g := containerBars(Rect{s.x, s.y, s.w, s.h}, s.barInset, s.gutter, float32(s.contentW), float32(s.contentH), float32(s.scrollX), float32(s.scrollY), s.flags, s.barWidth, s.rtl).
+		from(s.rtl, s.fromRight, s.fromBottom)
 	return g.vertical && g.vTrack.Contains(x, y) || g.horizontal && g.hTrack.Contains(x, y)
 }
 

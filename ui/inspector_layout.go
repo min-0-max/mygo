@@ -148,7 +148,7 @@ func contentOrigin(e *node) (x, y float32) {
 	b := e.contentBox()
 	if e.scrolls() {
 		b.X -= float32(e.scrollLeft())
-		b.Y -= float32(e.st.scrollY - e.scrollBase)
+		b.Y -= float32(e.scrollTop() - e.scrollBase)
 	}
 	return b.X, b.Y
 }

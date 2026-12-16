@@ -35,9 +35,8 @@ func (g *wheelGlide) ahead() (dx, dy float64) {
 // further than the notches on their way there already do.
 func wheelMoves(s *state, dx, dy float32) bool {
 	ax, ay := s.wheel.ahead()
-	if s.rtl {
-		dx, ax = -dx, -ax
-	}
+	dx, dy = s.fromStart(dx, dy)
+	ax, ay = s.fromStart64(ax, ay)
 	mx, my := max(0, s.contentW-float64(s.w)), max(0, s.contentH-float64(s.h))
 	if dy != 0 && s.flags&flagScrollY != 0 {
 		at := max(0, min(s.scrollY+ay, my))
@@ -147,9 +146,7 @@ func (rt *engine) glideScroll(s *state, x, y float64, a Animation, now time.Time
 		}
 		return
 	}
-	if s.rtl {
-		dx = -dx // as scrollBy takes it
-	}
+	dx, dy = s.fromStart64(dx, dy) // as scrollBy takes it
 	if g := s.wheel; g != nil && g.reveal && math.Abs(g.x.goal()-g.doneX-dx) < snapEps && math.Abs(g.y.goal()-g.doneY-dy) < snapEps {
 		// On its way there already, as when asked again.
 		rt.animating = true
