@@ -1526,7 +1526,7 @@ func (rt *engine) commitElement(e *node, clip Rect, hidden bool) {
 	}
 	if (label != "" || e.kind == kindText) && !invisible {
 		if label == "" {
-			label = e.text
+			label = e.visibleText()
 		}
 		switch {
 		case !inline:
