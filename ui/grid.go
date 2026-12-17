@@ -824,10 +824,11 @@ func gridLayout(e *node, cw, ch float32, commit bool) (usedW, usedH float32) {
 		}
 		y := rowAt[it.row] + offY
 		if rtl {
-			// x is from the right of the content, which is as wide as the
-			// columns where its width is not known.
+			// x is from the right of the content. As a row that scrolls sideways (flexLayout), where its offset counts from the start of
+			// what the content takes, the columns go from there where they are wider than the view; where the width is not known, or they are
+			// narrower, they go at the right of the view.
 			right := cw
-			if !finite(right) {
+			if !finite(right) || e.flags&flagScrollX != 0 && usedW > right {
 				right = usedW
 			}
 			x = right - x - w

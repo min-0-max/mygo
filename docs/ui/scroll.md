@@ -33,7 +33,9 @@ left over. Across, they stretch and align in its size the same way: the
 height of a `Row` that scrolls down, and the width of a `ScrollBoth`, whose
 texts wrap in view and whose images are as wide as it. `Width` and
 `Height` are no minimum: a child with one shrinks to its content, and one
-that clips or scrolls itself, as a list, to nothing.
+that clips or scrolls itself, as a list, to nothing. A [grid](grid.md#scrolling)
+that scrolls itself is laid out the same way: its `Fr` tracks share the room
+it shows, and its `FitContent` tracks scroll past it when they don't fit.
 `Shrink(0)` keeps the size of such a child, and `MinWidth` and `MinHeight`
 say how far one shrinks, as a tab whose title is cut short:
 
