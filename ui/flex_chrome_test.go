@@ -982,6 +982,14 @@ func TestGrowBasisOfContentHeight(t *testing.T) {
 		{name: "160 high", box: func(e *node) { e.Height(160) }, build: func(c *context) { grow(c, 90); empty(c) }, want: [][2]float32{{0, 90}, {90, 70}}},
 		{name: "at most 100 high", box: func(e *node) { e.MaxHeight(100) }, build: func(c *context) { grow(c, 90); empty(c) }, want: [][2]float32{{0, 90}, {90, 0}}},
 		{name: "at most 100 high, at least 60", box: func(e *node) { e.MaxHeight(100).MinHeight(60) }, build: func(c *context) { grow(c, 90); empty(c) }, want: [][2]float32{{0, 90}, {90, 0}}},
+		{name: "at most 100 high, a head and a scroller", box: func(e *node) { e.MaxHeight(100) }, build: func(c *context) {
+			add(coreBox(c).Height(40).Shrink(0))
+			add(coreScroll(c).Scrollbars(false).Grow(1)).Children(func() { block(c, 400) })
+		}, want: [][2]float32{{0, 40}, {40, 60}}},
+		{name: "at most 300 high, a head and a scroller of 100", box: func(e *node) { e.MaxHeight(300) }, build: func(c *context) {
+			add(coreBox(c).Height(40).Shrink(0))
+			add(coreScroll(c).Scrollbars(false).Grow(1)).Children(func() { block(c, 100) })
+		}, want: [][2]float32{{0, 40}, {40, 100}}},
 
 		{name: "a row as wide as its content", across: true, build: func(c *context) {
 			add(coreColumn(c).Grow(1).MinWidth(0)).Children(func() { coreBox(c).Size(90, 10).Shrink(0) })
