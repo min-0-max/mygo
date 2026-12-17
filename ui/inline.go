@@ -360,7 +360,9 @@ func (e *node) ringShown() bool {
 // parent: the text itself already reads theirs.
 func (rt *engine) accessInline(t *platform.AccessTree, e *node, parent int) {
 	for ch := e.first; ch != nil; ch = ch.next {
-		if ch.flags&flagInvisible != 0 || ch.hidden || ch.accessHidden || len(ch.frags) == 0 {
+		// The copy of an element going, under e once it was built, is no
+		// longer in the text, as a node the DOM lost is.
+		if ch.leaving != 0 || ch.flags&flagInvisible != 0 || ch.hidden || ch.accessHidden || len(ch.frags) == 0 {
 			continue
 		}
 		role, ok := ch.accessRole()
