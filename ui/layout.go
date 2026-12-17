@@ -75,6 +75,14 @@ func base(v float32) float32 {
 	return -1
 }
 
+// sizeOrInf turns the -1 base of an unknown size back into the inf the heights take for it.
+func sizeOrInf(base float32) float32 {
+	if base < 0 {
+		return inf
+	}
+	return base
+}
+
 // layoutTree lays the frame out in a window of w×h DIPs and gives every
 // element its box relative to the window.
 func layoutTree(root *node, w, h float32) {
@@ -908,8 +916,14 @@ func flexLayout(e *node, cw, ch float32, commit bool) (usedW, usedH float32) {
 		} else {
 			it.marginMain, it.marginCr = c.marginY(), c.marginX()
 		}
-		// The flex base size.
-		if v, ok := c.basis.resolve(base(mainSize)); ok {
+		// The flex base size. A percentage is of the main size where the container has one: a column as high as its content has none, even
+		// where its minimum or maximum height gives it a size, and the percentages of its items, their bases, heights and least and most
+		// heights, are its content's, as Chrome lays them out (flexbox 7.2.3). A row has one as wide as its content.
+		main := base(mainSize)
+		if !row && e.autoH {
+			main = -1
+		}
+		if v, ok := c.basis.resolve(main); ok {
 			it.base = v
 		} else if row {
 			if v, ok := c.width.resolve(base(cw)); ok {
@@ -918,10 +932,10 @@ func flexLayout(e *node, cw, ch float32, commit bool) (usedW, usedH float32) {
 				it.base = ratioWidth(c, ch, knownHeight(e, c, ch, align), true)
 			}
 		} else {
-			if v, ok := c.height.resolve(base(ch)); ok {
+			if v, ok := c.height.resolve(main); ok {
 				it.base = v
 			} else {
-				it.base = naturalHeight(c, crossOf(c, cw, align, e.wrap), ch)
+				it.base = naturalHeight(c, crossOf(c, cw, align, e.wrap), sizeOrInf(main))
 			}
 		}
 		// The automatic minimum is the content's, unless it scrolls or
@@ -941,10 +955,10 @@ func flexLayout(e *node, cw, ch float32, commit bool) (usedW, usedH float32) {
 				it.minMain = min(leastMain(c, true, cw, ch, knownHeight(e, c, ch, align)), it.maxMain)
 			}
 		} else {
-			if v, ok := c.maxH.upper(base(ch)); ok {
+			if v, ok := c.maxH.upper(main); ok {
 				it.maxMain = v
 			}
-			if v, ok := c.minH.lower(base(ch)); ok {
+			if v, ok := c.minH.lower(main); ok {
 				it.minMain = v
 			} else if !c.scrolls() && c.flags&flagClipY == 0 {
 				// Measured only where it counts: for an item as high as its
