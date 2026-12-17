@@ -940,6 +940,113 @@ func TestFlexGrowMinimum(t *testing.T) {
 	}
 }
 
+// A column as high as its content has no main size for the percentages of its items, even where a minimum or a maximum height gives it
+// one: their bases, heights and least and most heights that are percentages are their content's, as Chrome 159 lays them out (flexbox
+// 7.2.3), so that a box of 90 growing beside an empty one is 125 and 35 in a column at least 160 high. A column stretched to its parent's
+// height, or with a Height, has one: they are 90 and 70 there. The columns are 100 wide in a row 300×300, their items' content boxes
+// 10 wide. A row's width is one for its items even where it is as wide as its content.
+func TestGrowBasisOfContentHeight(t *testing.T) {
+	var items []*node
+	add := func(e *node) *node { items = append(items, e); return e }
+	block := func(c *context, h float32) { coreBox(c).Size(10, h).Shrink(0) }
+	grow := func(c *context, h float32) *node { return add(coreColumn(c).Grow(1)).Children(func() { block(c, h) }) }
+	empty := func(c *context) *node { return add(coreBox(c).Grow(1)) }
+	for _, tc := range []struct {
+		name   string
+		style  func(e *node) // the row
+		box    func(e *node) // the column
+		build  func(c *context)
+		want   [][2]float32 // the top and the height of each item
+		across bool         // a row as wide as its content in a column 300 wide: the left and the width of each item
+	}{
+		{name: "at least 160 high", box: func(e *node) { e.MinHeight(160) }, build: func(c *context) { grow(c, 90); empty(c) }, want: [][2]float32{{0, 125}, {125, 35}}},
+		{name: "at least 160 high, from 30", box: func(e *node) { e.MinHeight(160) }, build: func(c *context) { grow(c, 90).Basis(30); empty(c) }, want: [][2]float32{{0, 95}, {95, 65}}},
+		{name: "at least 160 high, from half", box: func(e *node) { e.MinHeight(160) }, build: func(c *context) { grow(c, 90).BasisPercent(50); empty(c) }, want: [][2]float32{{0, 125}, {125, 35}}},
+		{name: "at least 160 high, half high", box: func(e *node) { e.MinHeight(160) }, build: func(c *context) { grow(c, 90).HeightPercent(50); empty(c) }, want: [][2]float32{{0, 125}, {125, 35}}},
+		{name: "at least 160 high, no least height", box: func(e *node) { e.MinHeight(160) }, build: func(c *context) { grow(c, 90).MinHeight(0); empty(c) }, want: [][2]float32{{0, 125}, {125, 35}}},
+		{name: "at least 160 high, half as high at least", box: func(e *node) { e.MinHeight(160) }, build: func(c *context) {
+			add(coreColumn(c).Grow(1).MinHeightPercent(50).Basis(0)).Children(func() { block(c, 20) })
+			add(coreBox(c).Grow(3).Basis(0))
+		}, want: [][2]float32{{0, 40}, {40, 120}}},
+		{name: "at least 160 high, half as high at most", box: func(e *node) { e.MinHeight(160) }, build: func(c *context) {
+			add(coreColumn(c).Grow(1).MaxHeightPercent(50).Basis(0)).Children(func() { block(c, 90) })
+			add(coreBox(c).Grow(1).Basis(0))
+		}, want: [][2]float32{{0, 90}, {90, 70}}},
+		{name: "at least 160 high, growing 1 and 3", box: func(e *node) { e.MinHeight(160) }, build: func(c *context) { grow(c, 90); empty(c).Grow(3) }, want: [][2]float32{{0, 107.5}, {107.5, 52.5}}},
+		{name: "at least 160 high, two boxes", box: func(e *node) { e.MinHeight(160) }, build: func(c *context) { grow(c, 90); grow(c, 90) }, want: [][2]float32{{0, 90}, {90, 90}}},
+		{name: "at least 160 high, with a gap", box: func(e *node) { e.MinHeight(160).Gap(10) }, build: func(c *context) { grow(c, 90); empty(c) }, want: [][2]float32{{0, 120}, {130, 30}}},
+		{name: "at least 160 high, padded", box: func(e *node) { e.MinHeight(160).Padding(10) }, build: func(c *context) { grow(c, 90); empty(c) }, want: [][2]float32{{10, 115}, {125, 25}}},
+		{name: "at least 160 high, stretched to the row", style: func(e *node) { e.AlignItems(Stretch) }, box: func(e *node) { e.MinHeight(160) }, build: func(c *context) { grow(c, 90); empty(c) },
+			want: [][2]float32{{0, 150}, {150, 150}}},
+		{name: "half the row's height, at least 160", box: func(e *node) { e.HeightPercent(50).MinHeight(160) }, build: func(c *context) { grow(c, 90); empty(c) }, want: [][2]float32{{0, 90}, {90, 70}}},
+		{name: "160 high", box: func(e *node) { e.Height(160) }, build: func(c *context) { grow(c, 90); empty(c) }, want: [][2]float32{{0, 90}, {90, 70}}},
+		{name: "at most 100 high", box: func(e *node) { e.MaxHeight(100) }, build: func(c *context) { grow(c, 90); empty(c) }, want: [][2]float32{{0, 90}, {90, 0}}},
+		{name: "at most 100 high, at least 60", box: func(e *node) { e.MaxHeight(100).MinHeight(60) }, build: func(c *context) { grow(c, 90); empty(c) }, want: [][2]float32{{0, 90}, {90, 0}}},
+		{name: "at most 100 high, a head and a scroller", box: func(e *node) { e.MaxHeight(100) }, build: func(c *context) {
+			add(coreBox(c).Height(40).Shrink(0))
+			add(coreScroll(c).Scrollbars(false).Grow(1)).Children(func() { block(c, 400) })
+		}, want: [][2]float32{{0, 40}, {40, 60}}},
+		{name: "at most 300 high, a head and a scroller of 100", box: func(e *node) { e.MaxHeight(300) }, build: func(c *context) {
+			add(coreBox(c).Height(40).Shrink(0))
+			add(coreScroll(c).Scrollbars(false).Grow(1)).Children(func() { block(c, 100) })
+		}, want: [][2]float32{{0, 40}, {40, 100}}},
+
+		{name: "a row as wide as its content", across: true, build: func(c *context) {
+			add(coreColumn(c).Grow(1).MinWidth(0)).Children(func() { coreBox(c).Size(90, 10).Shrink(0) })
+			add(coreColumn(c).Grow(1).MinWidth(0)).Children(func() { coreBox(c).Size(10, 10).Shrink(0) })
+		}, want: [][2]float32{{0, 50}, {50, 50}}},
+		{name: "a row as wide as its content, from half", across: true, build: func(c *context) {
+			add(coreColumn(c).Grow(1).MinWidth(0).BasisPercent(50)).Children(func() { coreBox(c).Size(90, 10).Shrink(0) })
+			add(coreColumn(c).Grow(1).MinWidth(0)).Children(func() { coreBox(c).Size(10, 10).Shrink(0) })
+		}, want: [][2]float32{{0, 75}, {75, 25}}},
+		{name: "a row at least 160 wide", across: true, box: func(e *node) { e.MinWidth(160) }, build: func(c *context) {
+			add(coreColumn(c).Grow(1).MinWidth(0)).Children(func() { coreBox(c).Size(90, 10).Shrink(0) })
+			add(coreColumn(c).Grow(1).MinWidth(0)).Children(func() { coreBox(c).Size(10, 10).Shrink(0) })
+		}, want: [][2]float32{{0, 80}, {80, 80}}},
+	} {
+		var box *node
+		coreNewTester(func(c *context) {
+			items = items[:0]
+			if tc.across {
+				coreColumn(c).Size(300, 300).AlignItems(Start).Children(func() {
+					box = coreRow(c)
+					if tc.box != nil {
+						tc.box(box)
+					}
+					box.Children(func() { tc.build(c) })
+				})
+				return
+			}
+			row := coreRow(c).Size(300, 300).AlignItems(Start)
+			if tc.style != nil {
+				tc.style(row)
+			}
+			row.Children(func() {
+				box = coreColumn(c).Width(100)
+				if tc.box != nil {
+					tc.box(box)
+				}
+				box.Children(func() { tc.build(c) })
+			})
+		}, 400, 400)
+		if len(items) != len(tc.want) {
+			t.Fatalf("%s: %d items, want %d", tc.name, len(items), len(tc.want))
+		}
+		for i, e := range items {
+			at, along := e.y, e.h
+			if e.parent != box {
+				at += e.parent.y
+			}
+			if tc.across {
+				at, along = e.x, e.w
+			}
+			if !nearChrome(at, tc.want[i][0]) || !nearChrome(along, tc.want[i][1]) {
+				t.Errorf("%s: item %d is %v at %v, want %v at %v", tc.name, i, along, at, tc.want[i][1], tc.want[i][0])
+			}
+		}
+	}
+}
+
 // A row that scrolls down is laid in its view, and scrolls by what its children are past it, as far as Chrome 159 does.
 func TestScrollRowReach(t *testing.T) {
 	children := func(c *context) {

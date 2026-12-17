@@ -56,6 +56,14 @@ ui.Row(c).Gap(8).Padding(12).Children(func() {
   	app.messages(c) // a List
   })
   ```
+- A column as high as its content has no size for the percentages of its
+  children, even where a `MinHeight` or a `MaxHeight` gives it one: as CSS
+  does (flexbox 7.2.3), their `Grow`, `BasisPercent` and `HeightPercent`
+  start from their content, and `MinHeightPercent` and `MaxHeightPercent`
+  do not bind. A box of 90 growing beside an empty one is 125 and 35 in a
+  column at least 160 high, and 90 and 70 in one 160 high or stretched to
+  its parent's height. A row's width is one for its children's percentages
+  even where the row is as wide as its content.
 - `AspectRatio` keeps an element's proportions, as an image keeps its
   picture's: with a `Width` alone the height follows, with a `Height` alone
   the width does. Stretched across a row or a column of known size, the other
