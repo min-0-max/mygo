@@ -4,8 +4,6 @@ import (
 	"image/color"
 	"math"
 	"testing"
-
-	"github.com/egoist/mygo/internal/scene"
 )
 
 // TestSingleLineEllipsisClipsTheFirstGrapheme checks the text-overflow
@@ -53,9 +51,15 @@ func TestSingleLineEllipsisClipsTheFirstGrapheme(t *testing.T) {
 
 	img := tt.Image()
 	inside, outside := 0, 0
-	left, right := int(narrow.x), int(math.Ceil(float64(narrow.x+narrow.w)))
-	top, bottom := int(narrow.y), int(narrow.y+narrow.h)
-	isInk := func(c color.RGBA) bool { return c.R > c.G+20 && c.R > c.B+20 }
+	if want := int(tt.h.w * tt.h.scale); img.Bounds().Dx() != want {
+		t.Fatalf("tester image is %d pixels wide at scale %v, want %d", img.Bounds().Dx(), tt.h.scale, want)
+	}
+	scale := float64(tt.h.scale)
+	left := int(math.Floor(float64(narrow.x) * scale))
+	right := int(math.Ceil(float64(narrow.x+narrow.w) * scale))
+	top := int(math.Floor(float64(narrow.y) * scale))
+	bottom := int(math.Ceil(float64(narrow.y+narrow.h) * scale))
+	isInk := func(c color.RGBA) bool { return int(c.R) > int(c.G)+20 && int(c.R) > int(c.B)+20 }
 	for y := top; y < bottom; y++ {
 		for x := 0; x < img.Bounds().Dx(); x++ {
 			if isInk(img.RGBAAt(x, y)) {
@@ -71,13 +75,6 @@ func TestSingleLineEllipsisClipsTheFirstGrapheme(t *testing.T) {
 		t.Error("the clipped first grapheme paints no ink inside its box")
 	}
 	if outside != 0 {
-		var clips []scene.Rect
-		for _, op := range tt.h.last.Ops {
-			if op.Kind == scene.OpPushClip {
-				clips = append(clips, op.Rect)
-			}
-		}
-		t.Errorf("the clipped first grapheme paints %d ink pixels past box %+v; layout width %v, params width %v, truncated %v, clips %+v",
-			outside, Rect{X: narrow.x, Y: narrow.y, W: narrow.w, H: narrow.h}, narrow.tl.Width, narrow.tl.Params.Width, narrow.tl.Truncated, clips)
+		t.Errorf("the clipped first grapheme paints %d ink pixels past its box at image scale %v", outside, scale)
 	}
 }
