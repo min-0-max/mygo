@@ -97,3 +97,32 @@ func TestTextsOfAParagraphWhosePieceLeaves(t *testing.T) {
 		t.Errorf("the paragraph holds the link that left: %+v", paragraph)
 	}
 }
+
+// TestElementTreeLeavesOutAnInertPiece checks that a piece of a paragraph
+// that is inert is out of the element tree, as an inert element outside
+// a text is (accessElement), and as the web's accessibility tree leaves
+// out what is inert, while the paragraph's Text keeps its text, as the
+// DOM's textContent does.
+func TestElementTreeLeavesOutAnInertPiece(t *testing.T) {
+	tt := coreNewTester(func(c *context) {
+		coreColumn(c).Fill().Children(func() {
+			coreRow(c).Label("Bar").flags |= flagInert
+			coreRichText(c).Children(func() {
+				coreText(c, "Read ")
+				coreLink(c, "gone", "https://x.test").flags |= flagInert
+				coreText(c, " stay")
+			})
+		})
+	}, 400, 300)
+	tree := tt.ElementTree()
+	if _, ok := findIn(tree, "Bar"); ok {
+		t.Error("the tree holds the inert row")
+	}
+	paragraph := tree[0]
+	if _, ok := findIn(tree, "gone"); ok {
+		t.Errorf("the tree holds the inert link inside the paragraph: %+v", paragraph)
+	}
+	if paragraph.Text != "Read gone stay" {
+		t.Errorf("the paragraph's Text %q lost the inert piece", paragraph.Text)
+	}
+}
