@@ -45,7 +45,27 @@ func (e *node) inlineText() {
 // it (AccessHidden), as a hidden node gives nothing to a name. Without
 // one, its text is returned as it is, without a copy.
 func (e *node) accessText() string {
-	cuts := e.accessCuts(nil, 0)
+	return e.textWithout(func(ch *node) bool { return ch.accessHidden || ch.isInvisible() })
+}
+
+// visibleText returns the text of a text element without the texts of the
+// elements inside it that are invisible or hidden, as the web's visible
+// text does. Those hidden from assistive technology keep theirs.
+func (e *node) visibleText() string {
+	return e.textWithout(func(ch *node) bool { return ch.isInvisible() })
+}
+
+// isInvisible reports whether the element shows nothing, and takes no
+// place in the text that the user reads: invisible or hidden. What is
+// inert shows, and keeps its text.
+func (e *node) isInvisible() bool {
+	return e.flags&flagInvisible != 0 || e.hidden
+}
+
+// textWithout returns the text of e without the texts of the elements
+// inside it for which cut is true.
+func (e *node) textWithout(cut func(ch *node) bool) string {
+	cuts := e.cutsWhere(nil, 0, cut)
 	if cuts == nil {
 		return e.text
 	}
@@ -59,18 +79,21 @@ func (e *node) accessText() string {
 	return b.String()
 }
 
-// accessCuts appends to cuts the ranges of runes, in the paragraph's text,
-// of the elements inside e hidden from assistive technology, e's text
-// starting at rune offset of it.
-func (e *node) accessCuts(cuts [][2]int, offset int) [][2]int {
+// cutsWhere appends to cuts the ranges of runes, in the paragraph's text,
+// of the elements inside e for which cut is true, e's text starting at rune
+// offset of it.
+func (e *node) cutsWhere(cuts [][2]int, offset int, cut func(ch *node) bool) [][2]int {
 	for ch := e.first; ch != nil; ch = ch.next {
+		if ch.leaving != 0 {
+			continue // the copy of an element going is in no text of e's
+		}
 		a, b := offset+ch.runes[0], offset+ch.runes[1]
 		switch {
 		case a == b:
-		case ch.accessHidden:
+		case cut(ch):
 			cuts = append(cuts, [2]int{a, b})
 		default:
-			cuts = ch.accessCuts(cuts, a)
+			cuts = ch.cutsWhere(cuts, a, cut)
 		}
 	}
 	return cuts
@@ -337,7 +360,11 @@ func (e *node) ringShown() bool {
 // parent: the text itself already reads theirs.
 func (rt *engine) accessInline(t *platform.AccessTree, e *node, parent int) {
 	for ch := e.first; ch != nil; ch = ch.next {
-		if ch.flags&flagInvisible != 0 || ch.hidden || ch.accessHidden || len(ch.frags) == 0 {
+		// As accessElement leaves out what is inert, which assistive
+		// technology does not read, and the copy of an element going,
+		// under e once it was built, which is no longer in the text, as a
+		// node the DOM lost is.
+		if ch.leaving != 0 || ch.flags&(flagInvisible|flagInert) != 0 || ch.hidden || ch.accessHidden || len(ch.frags) == 0 {
 			continue
 		}
 		role, ok := ch.accessRole()

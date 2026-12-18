@@ -1714,7 +1714,24 @@ func (s *System) ellipsize(text []rune, spans []Span, start int, p Params, width
 		// The padding of the spans' pieces before the cut, and the span of
 		// the last, which the ellipsis ends.
 		pads, k := padded(restSpans), -1
-		if p.EllipsisStart {
+		first := b.NextGrapheme(0)
+		firstWidth := float32(0)
+		for _, a := range advances[:first] {
+			firstWidth += a
+		}
+		j := k
+		if pads {
+			if j = spanIndex(restSpans, 0); j != k {
+				firstWidth += padOf(restSpans, k) + padOf(restSpans, j)
+			}
+		}
+		firstWidth += padOf(restSpans, j)
+		if !p.EllipsisStart && first > 0 && firstWidth+ellipsis > width {
+			// When the first grapheme and mark cannot both fit, keep the
+			// grapheme alone and let its element clip the excess ink.
+			cut = first
+			mark = nil
+		} else if p.EllipsisStart {
 			// The graphemes from the end, the padding of the spans' pieces
 			// after the cut, and the span of the first, which the ellipsis
 			// starts.
@@ -1741,25 +1758,26 @@ func (s *System) ellipsize(text []rune, spans []Span, start int, p Params, width
 				k = j
 				from = prev
 			}
-		}
-		for !p.EllipsisStart && cut < len(rest) {
-			next := b.NextGrapheme(cut)
-			gw := float32(0)
-			for _, a := range advances[cut:next] {
-				gw += a
-			}
-			j := k
-			if pads {
-				if j = spanIndex(restSpans, cut); j != k {
-					gw += padOf(restSpans, k) + padOf(restSpans, j)
+		} else {
+			for !p.EllipsisStart && cut < len(rest) {
+				next := b.NextGrapheme(cut)
+				gw := float32(0)
+				for _, a := range advances[cut:next] {
+					gw += a
 				}
+				j := k
+				if pads {
+					if j = spanIndex(restSpans, cut); j != k {
+						gw += padOf(restSpans, k) + padOf(restSpans, j)
+					}
+				}
+				if w+gw+padOf(restSpans, j)+ellipsis > width {
+					break
+				}
+				w += gw
+				k = j
+				cut = next
 			}
-			if w+gw+padOf(restSpans, j)+ellipsis > width {
-				break
-			}
-			w += gw
-			k = j
-			cut = next
 		}
 	}
 	if p.EllipsisStart {

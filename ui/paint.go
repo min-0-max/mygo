@@ -373,6 +373,11 @@ func (p *Painter) element(e *node) {
 		}
 		switch e.kind {
 		case kindText:
+			clipOverflow := e.single && e.tl != nil && e.tl.Truncated &&
+				!e.tl.Params.EllipsisStart && e.tl.Width > e.tl.Params.Width
+			if clipOverflow {
+				p.pushClip(e.contentBox(), [4]float32{})
+			}
 			ts := e.resolvedText()
 			ox, oy := e.x+e.contentX(), e.y+e.contentY()
 			var sp spanPaint
@@ -384,6 +389,9 @@ func (p *Painter) element(e *node) {
 				}
 			}
 			p.inline = nil
+			if clipOverflow {
+				p.popClip()
+			}
 		case kindImage:
 			if !e.contentSet || !p.contentImage(e) {
 				p.image(e)
