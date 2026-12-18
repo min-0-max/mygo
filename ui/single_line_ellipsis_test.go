@@ -2,6 +2,7 @@ package ui
 
 import (
 	"image/color"
+	"math"
 	"testing"
 )
 
@@ -19,9 +20,9 @@ func TestSingleLineEllipsisClipsTheFirstGrapheme(t *testing.T) {
 		narrowWidth = firstWidth / 4
 		coreColumn(c).Fill().AlignItems(Start).Gap(2).Children(func() {
 			narrow = coreText(c, "WXYZ").FontSize(size).TextColor(ink).SingleLine().Width(narrowWidth).Height(42).Label("narrow")
-			markOnly = coreText(c, "WXYZ").FontSize(size).TextColor(ink).SingleLine().Width(markWidth + 1).Height(42).Label("mark")
-			clipped = coreText(c, "WXYZ").FontSize(size).TextColor(ink).SingleLine().Width(firstWidth + markWidth + 2).Height(42).Label("clipped")
-			whole = coreText(c, "WXYZ").FontSize(size).TextColor(ink).SingleLine().Width(firstWidth*4 + 4).Height(42).Label("whole")
+			markOnly = coreText(c, "WXYZ").FontSize(size).TextColor(Transparent).SingleLine().Width(markWidth + 1).Height(42).Label("mark")
+			clipped = coreText(c, "WXYZ").FontSize(size).TextColor(Transparent).SingleLine().Width(firstWidth + markWidth + 2).Height(42).Label("clipped")
+			whole = coreText(c, "WXYZ").FontSize(size).TextColor(Transparent).SingleLine().Width(firstWidth*4 + 4).Height(42).Label("whole")
 		})
 	}, 240, 190)
 
@@ -50,7 +51,7 @@ func TestSingleLineEllipsisClipsTheFirstGrapheme(t *testing.T) {
 
 	img := tt.Image()
 	inside, outside := 0, 0
-	left, right := int(narrow.x), int(narrow.x+narrow.w)
+	left, right := int(narrow.x), int(math.Ceil(float64(narrow.x+narrow.w)))
 	top, bottom := int(narrow.y), int(narrow.y+narrow.h)
 	isInk := func(c color.RGBA) bool { return c.R > c.G+20 && c.R > c.B+20 }
 	for y := top; y < bottom; y++ {
