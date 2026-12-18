@@ -73,7 +73,12 @@ panics where the second key was given, as apps only log it.
   ([hidden windows](windows.md#hidden-windows)).
 - **What it shows.** `tt.Texts`, `tt.HasText`, `tt.Find` (the box of a
   text), `tt.Focused`, `tt.Cursor`, `tt.Clipboard`, `tt.OpenedURLs` and
-  `tt.Announcements`, what the view asked screen readers to read out;
+  `tt.Announcements`, what the view asked screen readers to read out. The
+  texts are the frame's as a browser's visible text is: what is
+  `Invisible` or `Hidden` has none there, nor has a paragraph a piece
+  that is, and an element that left with an exit transition has none
+  while its copy goes; `ElementNode.Text` keeps them, as the DOM's
+  `textContent` does;
   `tt.FailOpenURL` makes the links it opens fail, as those no app opens,
   and `tt.FailClipboard` its writes of text to the clipboard, as a
   browser refuses them (`WriteClipboardThen`).
@@ -114,7 +119,9 @@ panics where the second key was given, as apps only log it.
 `tt.ElementTree()` returns the elements of the last frame as assistive
 technology reads them, each an `ui.ElementNode`: its `Key`, `Role`,
 `Label`, `Text`, its text content as the DOM's `textContent` (the texts
-inside it in tree order, which a `Label` leaves), `Bounds` in the
+inside it in tree order, which a `Label` leaves; a paragraph's holds the
+texts of the elements inside it, and each of them, a link in a sentence,
+is its child with its own), `Bounds` in the
 window's DIPs, `Actions` (`ui.ActionPress`, `ui.ActionSetValue`, …) and
 `Children`. A test walks it to check what
 the view gives every element, as a key on each control that acts:

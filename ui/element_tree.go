@@ -275,6 +275,8 @@ func (rt *engine) elementTexts() map[uint64]string {
 			text := e.text
 			if e.kind != kindText {
 				text = walk(e.first)
+			} else if e.first != nil {
+				inlineTexts(e, 0, []rune(e.text), texts)
 			}
 			if text != "" {
 				texts[e.id] = text
@@ -285,6 +287,20 @@ func (rt *engine) elementTexts() map[uint64]string {
 	}
 	walk(rt.c.root)
 	return texts
+}
+
+// inlineTexts sets the texts of the elements inside the text of paragraph
+// e, which is all runes of it: each takes the runes of its range, in the
+// paragraph's text, starting at rune offset of e's text.
+func inlineTexts(e *node, offset int, all []rune, texts map[uint64]string) {
+	for ch := e.first; ch != nil; ch = ch.next {
+		if ch.leaving != 0 {
+			continue // the copy of an element going is in no text of e's
+		}
+		a := offset + ch.runes[0]
+		texts[ch.id] = string(all[a : offset+ch.runes[1]])
+		inlineTexts(ch, a, all, texts)
+	}
 }
 
 // elementKeys returns the keys the app gave the elements of the last
