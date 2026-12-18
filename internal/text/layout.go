@@ -1694,62 +1694,71 @@ func (s *System) ellipsize(text []rune, spans []Span, start int, p Params, width
 			}
 			s.marks[key] = ellipsis
 		}
-		if !p.EllipsisStart && ellipsis > width {
-			// If even the mark does not fit, keep the first grapheme. The
-			// box that paints this line clips its ink at the content edge.
-			var b Boundaries
-			b.Reset(rest)
-			cut = b.NextGrapheme(0)
+		// The advance of each cluster, at its first rune.
+		s.advances = slices.Grow(s.advances[:0], len(rest))[:len(rest)]
+		advances := s.advances
+		clear(advances)
+		for _, l := range e.shape(rest, p.Style, restSpans, 0, rtl, false) {
+			for _, run := range l.runs {
+				for _, g := range run.glyphs {
+					if g.Cluster >= 0 && g.Cluster < len(rest) {
+						advances[g.Cluster] += g.Advance
+					}
+				}
+			}
+		}
+		var b Boundaries
+		b.Reset(rest)
+		w := float32(0)
+		cut = 0
+		// The padding of the spans' pieces before the cut, and the span of
+		// the last, which the ellipsis ends.
+		pads, k := padded(restSpans), -1
+		first := b.NextGrapheme(0)
+		firstWidth := float32(0)
+		for _, a := range advances[:first] {
+			firstWidth += a
+		}
+		j := k
+		if pads {
+			if j = spanIndex(restSpans, 0); j != k {
+				firstWidth += padOf(restSpans, k) + padOf(restSpans, j)
+			}
+		}
+		firstWidth += padOf(restSpans, j)
+		if !p.EllipsisStart && first > 0 && firstWidth+ellipsis > width {
+			// When the first grapheme and mark cannot both fit, keep the
+			// grapheme alone and let its element clip the excess ink.
+			cut = first
 			mark = nil
+		} else if p.EllipsisStart {
+			// The graphemes from the end, the padding of the spans' pieces
+			// after the cut, and the span of the first, which the ellipsis
+			// starts.
+			from = len(rest)
+			for i := len(b.graphemes) - 1; i >= 0 && from > 0; i-- {
+				prev := b.graphemes[i]
+				if prev >= from {
+					continue
+				}
+				gw := float32(0)
+				for _, a := range advances[prev:from] {
+					gw += a
+				}
+				j := k
+				if pads {
+					if j = spanIndex(restSpans, prev); j != k {
+						gw += padOf(restSpans, k) + padOf(restSpans, j)
+					}
+				}
+				if w+gw+padOf(restSpans, j)+ellipsis > width {
+					break
+				}
+				w += gw
+				k = j
+				from = prev
+			}
 		} else {
-			// The advance of each cluster, at its first rune.
-			s.advances = slices.Grow(s.advances[:0], len(rest))[:len(rest)]
-			advances := s.advances
-			clear(advances)
-			for _, l := range e.shape(rest, p.Style, restSpans, 0, rtl, false) {
-				for _, run := range l.runs {
-					for _, g := range run.glyphs {
-						if g.Cluster >= 0 && g.Cluster < len(rest) {
-							advances[g.Cluster] += g.Advance
-						}
-					}
-				}
-			}
-			var b Boundaries
-			b.Reset(rest)
-			w := float32(0)
-			cut = 0
-			// The padding of the spans' pieces before the cut, and the span of
-			// the last, which the ellipsis ends.
-			pads, k := padded(restSpans), -1
-			if p.EllipsisStart {
-				// The graphemes from the end, the padding of the spans' pieces
-				// after the cut, and the span of the first, which the ellipsis
-				// starts.
-				from = len(rest)
-				for i := len(b.graphemes) - 1; i >= 0 && from > 0; i-- {
-					prev := b.graphemes[i]
-					if prev >= from {
-						continue
-					}
-					gw := float32(0)
-					for _, a := range advances[prev:from] {
-						gw += a
-					}
-					j := k
-					if pads {
-						if j = spanIndex(restSpans, prev); j != k {
-							gw += padOf(restSpans, k) + padOf(restSpans, j)
-						}
-					}
-					if w+gw+padOf(restSpans, j)+ellipsis > width {
-						break
-					}
-					w += gw
-					k = j
-					from = prev
-				}
-			}
 			for !p.EllipsisStart && cut < len(rest) {
 				next := b.NextGrapheme(cut)
 				gw := float32(0)
