@@ -375,6 +375,7 @@ func (p *Painter) element(e *node) {
 		case kindText:
 			clipOverflow := e.single && e.tl != nil && e.tl.Truncated &&
 				!e.tl.Params.EllipsisStart && e.tl.Width > e.tl.Params.Width
+			savedClip := p.clip
 			if clipOverflow {
 				p.pushClip(e.contentBox(), [4]float32{})
 			}
@@ -391,6 +392,7 @@ func (p *Painter) element(e *node) {
 			p.inline = nil
 			if clipOverflow {
 				p.popClip()
+				p.clip = savedClip
 			}
 		case kindImage:
 			if !e.contentSet || !p.contentImage(e) {
